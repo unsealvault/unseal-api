@@ -50,6 +50,22 @@ export class User extends Document {
   @Prop({ default: false })
   isDeleted?: boolean;
 
+  // ---------- Email verification ----------
+  @Field(() => Boolean)
+  @Prop({ type: Boolean, default: false })
+  isEmailVerified!: boolean;
+
+  // শুধু SHA-256 hash সেভ হয়; raw token কখনো DB-তে যায় না। GraphQL-এ expose করা হয় না।
+  @Prop({ type: String, select: false, index: true, sparse: true })
+  emailVerificationTokenHash?: string;
+
+  @Prop({ type: Date })
+  emailVerificationExpires?: Date;
+
+  // resend cooldown ঠিক রাখতে
+  @Prop({ type: Date })
+  emailVerificationSentAt?: Date;
+
   @Field(() => Date)
   createdAt!: Date;
 

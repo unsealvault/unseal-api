@@ -1,5 +1,5 @@
 import { InputType, Field, ObjectType, Int } from '@nestjs/graphql';
-import { IsEmail, IsNotEmpty, MinLength, IsOptional, IsString } from 'class-validator'; 
+import { IsEmail, IsNotEmpty, MinLength, IsOptional, IsString, Length } from 'class-validator';
 import { User } from '../../user/user.schema';
 
 @InputType()
@@ -54,4 +54,33 @@ export class LoginInput {
   @IsString()
   @IsNotEmpty({ message: 'Password is required' })
   password!: string;
+}
+
+// signUp / verifyEmail / resend — এগুলোতে কোনো token বা user ফেরত যায় না
+@ObjectType()
+export class AuthMessageResponse {
+  @Field(() => Int)
+  statusCode!: number;
+
+  @Field(() => Boolean)
+  success!: boolean;
+
+  @Field(() => String)
+  message!: string;
+}
+
+@InputType()
+export class VerifyEmailInput {
+  @Field(() => String)
+  @IsString()
+  @Length(64, 64, { message: 'Invalid verification token' })
+  token!: string;
+}
+
+@InputType()
+export class ResendVerificationInput {
+  @Field(() => String)
+  @IsEmail({}, { message: 'A valid email address is required' })
+  @IsNotEmpty()
+  email!: string;
 }

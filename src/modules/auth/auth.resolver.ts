@@ -1,7 +1,14 @@
 // auth.resolver.ts
 import { Resolver, Mutation, Args, Context, Query } from "@nestjs/graphql";
 import { AuthService } from "./auth.service";
-import { AuthResponse, LoginInput, SignUpInput } from "./dto/auth.dto";
+import {
+  AuthMessageResponse,
+  AuthResponse,
+  LoginInput,
+  ResendVerificationInput,
+  SignUpInput,
+  VerifyEmailInput,
+} from "./dto/auth.dto";
 import { CurrentUser } from "./currentUser.decorator";
 import { User } from "../user/user.schema";
 import { UnauthorizedException, UseGuards } from "@nestjs/common";
@@ -11,14 +18,24 @@ import { GqlAuthGuard } from "./auth.guard";
 export class AuthResolver {
   constructor(private readonly authService: AuthService) { }
 
-  // SIGN UP
-  @Mutation(() => AuthResponse)
-  async signUp(@Args('input') input: SignUpInput, @Context() context: any,): Promise<AuthResponse> {
-    const result = await this.authService.signUp(input);
+  // SIGN UP — শুধু অ্যাকাউন্ট তৈরি + verification mail; cookie/token সেট হয় না
+  @Mutation(() => AuthMessageResponse)
+  async signUp(@Args('input') input: SignUpInput): Promise<AuthMessageResponse> {
+    return this.authService.signUp(input);
+  }
 
-    this.setAuthCookies(context, result.accessToken, result.refreshToken);
+  // VERIFY EMAIL (ইমেইলের লিংক থেকে ফ্রন্টএন্ড এটা কল করবে)
+  @Mutation(() => AuthMessageResponse)
+  async verifyEmail(@Args('input') input: VerifyEmailInput): Promise<AuthMessageResponse> {
+    return this.authService.verifyEmail(input);
+  }
 
-    return result;
+  // RESEND VERIFICATION EMAIL
+  @Mutation(() => AuthMessageResponse)
+  async resendVerificationEmail(
+    @Args('input') input: ResendVerificationInput,
+  ): Promise<AuthMessageResponse> {
+    return this.authService.resendVerification(input);
   }
 
   // LOGIN

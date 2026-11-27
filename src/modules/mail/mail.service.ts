@@ -66,6 +66,61 @@ export class MailService {
   }
 
   // ==================================================
+  // EMAIL VERIFICATION
+  // ==================================================
+  async sendVerificationEmail(
+    to: string,
+    name: string,
+    verifyUrl: string,
+  ): Promise<boolean> {
+    const from = process.env.MAIL_FROM || 'Unseal <onboarding@resend.dev>';
+    const safeName = escapeHtml(name || 'there');
+
+    try {
+      // Resend v6 API error-এ throw করে না, { data, error } ফেরত দেয় — তাই error চেক করা জরুরি
+      const { error } = await this.resend.emails.send({
+        from,
+        to,
+        subject: 'Verify your Unseal account',
+        text: `Hi ${name || 'there'},\n\nConfirm your email to activate your Unseal account:\n${verifyUrl}\n\nThis link expires in 24 hours. If you didn't create an account, you can ignore this email.`,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 24px; background-color: #0b0c0e; color: #ededed; border-radius: 12px; border: 1px solid #222;">
+            <div style="text-align: center; margin-bottom: 24px;">
+              <span style="font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #991b1b; font-weight: 600;">Unseal Protocol</span>
+              <h1 style="font-size: 22px; font-weight: 500; margin-top: 8px; color: #ffffff;">Verify your email</h1>
+            </div>
+
+            <div style="background-color: #141619; border: 1px solid #26292e; border-radius: 8px; padding: 20px; text-align: center; margin-bottom: 24px;">
+              <p style="font-size: 14px; color: #ccc; line-height: 1.6; margin: 0 0 16px 0;">
+                Hi ${safeName}, confirm your email address to activate your account.
+              </p>
+              <a href="${verifyUrl}" style="display: inline-block; background-color: #991b1b; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 500; padding: 10px 24px; border-radius: 6px; letter-spacing: 0.05em; text-transform: uppercase;">
+                Verify Email
+              </a>
+              <p style="font-size: 12px; color: #888; line-height: 1.6; margin: 16px 0 0 0;">
+                This link expires in 24 hours and can be used only once.
+              </p>
+            </div>
+
+            <p style="font-size: 11px; text-align: center; color: #555; margin: 0;">
+              Didn't create an Unseal account? You can safely ignore this email.
+            </p>
+          </div>
+        `,
+      });
+
+      if (error) {
+        this.logger.error(`Resend rejected verification email: ${error.message}`);
+        return false;
+      }
+      return true;
+    } catch (error) {
+      this.logger.error('Failed to send verification email', error);
+      return false;
+    }
+  }
+
+  // ==================================================
   // CONTACT FORM EMAILS
   // ==================================================
 

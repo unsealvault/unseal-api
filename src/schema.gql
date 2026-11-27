@@ -2,6 +2,12 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+type AuthMessageResponse {
+  message: String!
+  statusCode: Int!
+  success: Boolean!
+}
+
 type AuthResponse {
   accessToken: String!
   message: String!
@@ -124,10 +130,12 @@ input LoginInput {
 
 type Mutation {
   login(loginInput: LoginInput!): AuthResponse!
+  resendVerificationEmail(input: ResendVerificationInput!): AuthMessageResponse!
   sealLetter(input: CreateLetterInput!): Letter!
   sendContactMessage(input: SendContactInput!): ContactResponse!
-  signUp(input: SignUpInput!): AuthResponse!
+  signUp(input: SignUpInput!): AuthMessageResponse!
   updateContactStatus(id: String!, status: ContactStatus!): Contact!
+  verifyEmail(input: VerifyEmailInput!): AuthMessageResponse!
 }
 
 type Query {
@@ -137,6 +145,10 @@ type Query {
   myLetters: [Letter!]!
   mySubscriptionStatus(userId: String!): User!
   publicLetters: [LetterType!]!
+}
+
+input ResendVerificationInput {
+  email: String!
 }
 
 input SendContactInput {
@@ -161,6 +173,7 @@ type User {
   gumroadSaleId: String
   hasActiveSeal: Boolean!
   isDeleted: Boolean!
+  isEmailVerified: Boolean!
   isPremium: Boolean!
   name: String
   planType: String!
@@ -170,4 +183,8 @@ type User {
   sealReferenceId: String
   status: String!
   updatedAt: DateTime!
+}
+
+input VerifyEmailInput {
+  token: String!
 }
