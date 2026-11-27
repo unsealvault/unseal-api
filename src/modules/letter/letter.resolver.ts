@@ -4,7 +4,7 @@ import { LetterService } from "./letter.service";
 import { CreateLetterInput, LetterType } from "./dto/letter.input";
 import { Letter } from "./letter.schema";
 import { UseGuards } from "@nestjs/common";
-import { GqlAuthGuard } from "../auth/auth.guard";
+import { GqlAuthGuard } from "../auth/auth.guard"; 
 import { CurrentUser } from "../auth/currentUser.decorator";
 import { User } from "../user/user.schema";
 
@@ -27,32 +27,39 @@ export class LetterResolver {
   //     return this.letterService.sealLetter(input);
   //   }
 
-  @Mutation(() => Letter) sealLetter(
+  @Mutation(() => Letter) 
+  @UseGuards(GqlAuthGuard)    
+  sealLetter(
     @Args("input") input: CreateLetterInput,
     @Context() context: any,
+    @CurrentUser() user: { _id?: unknown } | null,
   ): Promise<Letter> {
     const req = context.req;
 
-    // Cloudflare, Vercel বা রিমোট ক্লায়েন্টের সঠিক IP বের করা
+   // Get client IP address from request headers or socket
     const clientIp =
       (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
       req.ip ||
       req.socket?.remoteAddress ||
       "127.0.0.1";
 
-    return this.letterService.sealLetter(input, clientIp);
+    const authUserId = user?._id ? String(user._id) : undefined;
+
+    return this.letterService.sealLetter(input, clientIp, authUserId);
   }
 
-  // ২. Unseal my Letter by id
+ // Unsell Letter for Public Vault
+  @Query(() => [LetterType])
+  async publicLetters(): Promise<LetterType[]> {
+    return this.letterService.getPublicLetters();
+  }
+
+  // Unseal my Letter by id
   @Query(() => LetterType, { nullable: true })
   async getMyLetterById(@Args("_id") _id: string): Promise<LetterType> {
     // console.log("from resolver", _id)
     return this.letterService.findById(_id);
   }
 
-  // ৩. Unsell Letter for Public Vault
-  // @Query(() => [LetterType])
-  // async publicVault(): Promise<LetterType[]> {
-  //   return this.letterService.getPublicLetters();
-  // }
+ 
 }

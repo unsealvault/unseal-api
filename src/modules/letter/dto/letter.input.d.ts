@@ -14,8 +14,7 @@ export declare class CreateLetterInput {
     paymentId?: string;
 }
 export declare class LetterType {
-    _id: Types.ObjectId;
-    userId?: string;
+    _id: Types.ObjectId; 
     recipientEmail: string;
     encryptedContent: string;
     status: string;
@@ -29,4 +28,7 @@ export declare class LetterType {
     files: string[];
     createdAt: Date;
     paymentId?: string;
+    ipAddress?: string;
+    updatedAt: Date;
+
 }

@@ -40,7 +40,7 @@ export class CreateLetterInput {
 
   @Field({ defaultValue: "private" })
   @IsString()
-  @IsIn(["private", "public_anonymous"])
+  @IsIn(["private", "public"])
   @IsOptional()
   visibility?: string;
 

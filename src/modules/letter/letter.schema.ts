@@ -31,7 +31,7 @@ export class Letter {
   audience!: string;
 
   @Field(() => String, { defaultValue: "private" })
-  @Prop({ default: "private", enum: ["private", "public_anonymous"] })
+  @Prop({ default: "private", enum: ["private", "public"] })
   visibility!: string;
 
   @Field(() => String, { nullable: true, defaultValue: "Anonymous" })
@@ -66,12 +66,14 @@ export class Letter {
   createdAt!: Date;
 
   @Field(() => Date)
-  updatedAt!: Date;
+  @Prop({ type: Date, required: false })
+  updatedAt?: Date;
 
   @Field(() => String, { nullable: true }) 
+  @Prop({ type: String, required: false, trim: true })
   paymentId?: string;
 
-  @Prop({ type: String })
+  @Field(() => String, { nullable: true })
   ipAddress?: string;
 }
 

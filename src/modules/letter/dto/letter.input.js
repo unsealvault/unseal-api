@@ -62,7 +62,7 @@ __decorate([
 __decorate([
     (0, graphql_1.Field)({ defaultValue: "private" }),
     (0, class_validator_1.IsString)(),
-    (0, class_validator_1.IsIn)(["private", "public_anonymous"]),
+    (0, class_validator_1.IsIn)(["private", "public"]),
     (0, class_validator_1.IsOptional)(),
     __metadata("design:type", String)
 ], CreateLetterInput.prototype, "visibility", void 0);

@@ -55,6 +55,30 @@ export class User extends Document {
 
   @Field(() => Date)
   updatedAt!: Date;
+
+  @Field(() => Boolean, { defaultValue: false })
+  @Prop({ default: false })
+  hasActiveSeal?: boolean;
+
+  @Field(() => String, { nullable: true })
+  @Prop({ type: String })
+  sealReferenceId?: string;
+
+  @Field()
+  @Prop({ default: false })
+  isPremium?: boolean;
+
+  @Field()
+  @Prop({ enum: ['free', 'one_time', 'subscription'], default: 'free' })
+  planType?: string;
+
+  @Field(() => String, { nullable: true })
+  @Prop({ type: String, default: null })
+  gumroadSaleId?: string | null;
+
+  @Field(() => Date, { nullable: true })
+  @Prop({ type: Date, default: null })
+  premiumPurchasedAt?: Date | null;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

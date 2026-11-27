@@ -2,6 +2,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Resend } from 'resend';
 
+// ইউজারের ইনপুট ইমেইল HTML-এ বসানোর আগে escape করতেই হবে (HTML injection ঠেকাতে)
+const escapeHtml = (s: string = '') =>
+  s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -51,6 +61,98 @@ export class MailService {
       return true;
     } catch (error) {
       this.logger.error(`Failed to send unseal email to ${recipientEmail}`, error);
+      return false;
+    }
+  }
+
+  // ==================================================
+  // CONTACT FORM EMAILS
+  // ==================================================
+
+  /** Support inbox-এ নতুন মেসেজের নোটিফিকেশন (Reply-To = ইউজারের ইমেইল) */
+  async sendContactNotification(data: {
+    ticketId: string;
+    name: string;
+    email: string;
+    topic: string;
+    orderId?: string;
+    message: string;
+    createdAt: Date;
+  }): Promise<boolean> {
+    const to = process.env.SUPPORT_EMAIL || 'support@unsealme.com';
+    const from = process.env.MAIL_FROM || 'Unseal <onboarding@resend.dev>';
+
+    try {
+      await this.resend.emails.send({
+        from,
+        to,
+        replyTo: data.email,
+        subject: `[${data.ticketId}] ${data.topic} — ${data.name}`,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 28px 24px; background-color: #0b0c0e; color: #ededed; border-radius: 12px; border: 1px solid #222;">
+            <span style="font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #991b1b; font-weight: 600;">New Dispatch · ${escapeHtml(data.ticketId)}</span>
+            <h1 style="font-size: 20px; font-weight: 500; margin: 8px 0 20px; color: #fff;">${escapeHtml(data.topic)}</h1>
+
+            <table style="width: 100%; font-size: 13px; color: #ccc; border-collapse: collapse; margin-bottom: 20px;">
+              <tr><td style="padding: 6px 0; color: #888; width: 90px;">Name</td><td>${escapeHtml(data.name)}</td></tr>
+              <tr><td style="padding: 6px 0; color: #888;">Email</td><td>${escapeHtml(data.email)}</td></tr>
+              <tr><td style="padding: 6px 0; color: #888;">Order ID</td><td>${escapeHtml(data.orderId || '—')}</td></tr>
+              <tr><td style="padding: 6px 0; color: #888;">Received</td><td>${new Date(data.createdAt).toUTCString()}</td></tr>
+            </table>
+
+            <div style="background-color: #141619; border: 1px solid #26292e; border-radius: 8px; padding: 16px; font-size: 14px; line-height: 1.6; color: #ddd; white-space: pre-wrap;">${escapeHtml(data.message)}</div>
+
+            <p style="font-size: 11px; color: #555; margin: 20px 0 0;">Just hit Reply — it goes straight to ${escapeHtml(data.email)}.</p>
+          </div>
+        `,
+      });
+      this.logger.log(`Contact notification sent for ${data.ticketId}`);
+      return true;
+    } catch (error) {
+      this.logger.error(`Failed to send contact notification ${data.ticketId}`, error);
+      return false;
+    }
+  }
+
+  /** মেসেজ পাঠানো ইউজারকে অটো-রিপ্লাই (confirmation) */
+  async sendContactAutoReply(data: {
+    ticketId: string;
+    name: string;
+    email: string;
+    topic: string;
+  }): Promise<boolean> {
+    const from = process.env.MAIL_FROM || 'Unseal <onboarding@resend.dev>';
+
+    try {
+      await this.resend.emails.send({
+        from,
+        to: data.email,
+        subject: `We got your message · ${data.ticketId}`,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 24px; background-color: #0b0c0e; color: #ededed; border-radius: 12px; border: 1px solid #222;">
+            <div style="text-align: center; margin-bottom: 24px;">
+              <span style="font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #991b1b; font-weight: 600;">Unseal Protocol</span>
+              <h1 style="font-size: 22px; font-weight: 500; margin-top: 8px; color: #fff;">Dispatch Logged</h1>
+            </div>
+
+            <div style="background-color: #141619; border: 1px solid #26292e; border-radius: 8px; padding: 20px; margin-bottom: 20px;">
+              <p style="font-size: 14px; color: #ccc; line-height: 1.6; margin: 0 0 12px;">Hi ${escapeHtml(data.name)},</p>
+              <p style="font-size: 14px; color: #ccc; line-height: 1.6; margin: 0 0 12px;">
+                Thanks for reaching out about <strong style="color:#fff;">${escapeHtml(data.topic)}</strong>.
+                Our team will reply within 24–48 hours (1–2 business days).
+              </p>
+              <p style="font-size: 13px; color: #888; margin: 0;">Reference: <span style="font-family: monospace; color: #ddd;">${escapeHtml(data.ticketId)}</span></p>
+            </div>
+
+            <p style="font-size: 11px; text-align: center; color: #555; margin: 0;">
+              Never share your capsule's decryption key with anyone — including us.
+            </p>
+          </div>
+        `,
+      });
+      return true;
+    } catch (error) {
+      this.logger.error(`Failed to send contact auto-reply to ${data.email}`, error);
       return false;
     }
   }

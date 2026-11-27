@@ -8,6 +8,9 @@ import { UserModule } from "./modules/user/user.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { LetterModule } from "./modules/letter/letter.module";
 import { ScheduleModule } from "@nestjs/schedule";
+import { PaymentModule } from "./modules/payment/payment.module";
+import { Contact } from "./modules/contact/contact.schema";
+import { ContactModule } from "./modules/contact/contact.module";
 
 @Module({
   imports: [
@@ -35,7 +38,9 @@ import { ScheduleModule } from "@nestjs/schedule";
     }),
     UserModule,
     AuthModule,
-    LetterModule
+    LetterModule,
+    PaymentModule,
+    ContactModule,
   ],
 })
 export class AppModule { }

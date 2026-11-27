@@ -11,6 +11,54 @@ type AuthResponse {
   user: User!
 }
 
+type Contact {
+  _id: ID!
+  createdAt: DateTime!
+  email: String!
+  ipAddress: String
+  message: String!
+  name: String!
+  notified: Boolean!
+  orderId: String
+  status: ContactStatus!
+  topic: ContactTopic!
+  updatedAt: DateTime!
+  userAgent: String
+  userId: ID
+}
+
+input ContactListInput {
+  limit: Int! = 20
+  page: Int! = 1
+  status: ContactStatus
+}
+
+type ContactListResponse {
+  items: [Contact!]!
+  page: Int!
+  total: Int!
+  totalPages: Int!
+}
+
+type ContactResponse {
+  message: String!
+  success: Boolean!
+  ticketId: String
+}
+
+enum ContactStatus {
+  IN_PROGRESS
+  NEW
+  RESOLVED
+}
+
+enum ContactTopic {
+  ABUSE
+  BILLING
+  GENERAL
+  PRIVACY
+}
+
 input CreateLetterInput {
   audience: String! = "self"
   audio: [String!]! = []
@@ -41,6 +89,7 @@ type Letter {
   encryptedContent: String!
   files: [String!]!
   images: [String!]!
+  ipAddress: String
   paymentId: String
   recipientEmail: String!
   status: String!
@@ -76,13 +125,27 @@ input LoginInput {
 type Mutation {
   login(loginInput: LoginInput!): AuthResponse!
   sealLetter(input: CreateLetterInput!): Letter!
+  sendContactMessage(input: SendContactInput!): ContactResponse!
   signUp(input: SignUpInput!): AuthResponse!
+  updateContactStatus(id: String!, status: ContactStatus!): Contact!
 }
 
 type Query {
+  contactMessages(input: ContactListInput): ContactListResponse!
   getMyLetterById(_id: String!): LetterType
   me: User!
   myLetters: [Letter!]!
+  mySubscriptionStatus(userId: String!): User!
+  publicLetters: [LetterType!]!
+}
+
+input SendContactInput {
+  email: String!
+  message: String!
+  name: String!
+  orderId: String
+  topic: ContactTopic! = GENERAL
+  website: String
 }
 
 input SignUpInput {
@@ -95,10 +158,16 @@ type User {
   _id: ID!
   createdAt: DateTime!
   email: String!
+  gumroadSaleId: String
+  hasActiveSeal: Boolean!
   isDeleted: Boolean!
+  isPremium: Boolean!
   name: String
+  planType: String!
+  premiumPurchasedAt: DateTime
   profilePhoto: String
   role: String!
+  sealReferenceId: String
   status: String!
   updatedAt: DateTime!
 }
