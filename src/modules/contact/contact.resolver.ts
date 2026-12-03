@@ -1,7 +1,6 @@
 import { UseGuards } from "@nestjs/common";
 import { Args, Context, Mutation, Query, Resolver } from "@nestjs/graphql";
-import { GqlAuthGuard } from "../auth/auth.guard";
-import { CurrentUser } from "../auth/currentUser.decorator";
+import { GqlAuthGuard } from "../auth/auth.guard"; 
 import { ContactService } from "./contact.service";
 import { Contact, ContactStatus } from "./contact.schema";
 import {
@@ -10,6 +9,7 @@ import {
   ContactResponse,
   SendContactInput,
 } from "./dto/contact.input";
+import { CurrentUser } from "../user/current-user.decorator";
 
 @Resolver(() => Contact)
 export class ContactResolver {

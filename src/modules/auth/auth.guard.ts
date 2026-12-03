@@ -12,3 +12,13 @@ export class GqlAuthGuard extends AuthGuard("jwt") {
     return req;
   }
 }
+
+
+// লগইন ঐচ্ছিক: টোকেন থাকলে req.user বসে, না থাকলে (বা ভুল হলে) null — কোনো error ছোঁড়ে না।
+// গেস্ট ইউজার চিঠি সিল ও পেমেন্ট করতে পারবে, লগইন থাকলে চিঠি/পেমেন্ট তার অ্যাকাউন্টে যুক্ত হবে।
+@Injectable()
+export class OptionalGqlAuthGuard extends GqlAuthGuard {
+  handleRequest(_err: unknown, user: any) {
+    return user || null;
+  }
+}

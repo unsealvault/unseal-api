@@ -8,11 +8,12 @@ import {
   ResendVerificationInput,
   SignUpInput,
   VerifyEmailInput,
-} from "./dto/auth.dto";
-import { CurrentUser } from "./currentUser.decorator";
+} from "./dto/auth.dto"; 
 import { User } from "../user/user.schema";
 import { UnauthorizedException, UseGuards } from "@nestjs/common";
 import { GqlAuthGuard } from "./auth.guard";
+import { CurrentUser } from "../user/current-user.decorator";
+import config from "src/config";
 
 @Resolver()
 export class AuthResolver {
@@ -55,19 +56,17 @@ export class AuthResolver {
   @Query(() => User, { name: "me" })
   @UseGuards(GqlAuthGuard)
   async getMe(@CurrentUser() user: User) {
-    console.log('getMe user... from auth resolver', user);
     if (!user) {
       throw new UnauthorizedException("User not found");
     }
     const result = await this.authService.getMe(user._id.toString());
-    console.log('getMe result... from auth resolver', result);
     return result;
   }
 
   private setAuthCookies(context: any, accessToken: string, refreshToken: string) {
     if (!context?.res?.cookie) return;
 
-    const isProduction = process.env.NODE_ENV === 'production';
+    const isProduction = config.NODE_ENV === 'production'; // ✅ process.env সরাসরি না পড়ে src/config থেকে
 
     const cookieOptions = {
       httpOnly: true,

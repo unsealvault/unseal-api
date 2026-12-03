@@ -1,18 +1,41 @@
 import dotenv from "dotenv";
 import path from "path";
 
-dotenv.config({ path: path.join((process.cwd(), ".env")) });
+// ✅ ডুপ্লিকেট ফিক্স (api): env পড়ার ৩টা আলাদা পদ্ধতি ছিল —
+//   (ক) এই `config` অবজেক্ট, (খ) @nestjs/config-এর ConfigModule/ConfigService, (গ) সরাসরি process.env (১০+ জায়গায়)।
+// এখন সব env এখান থেকেই পড়া হয়; ConfigModule/ConfigService আর ব্যবহার হয় না।
+// নতুন env লাগলে শুধু এই ফাইলে যোগ করুন, তারপর কোডে `config.xxx` লিখুন।
+//
+// (ছোট বাগও ঠিক হয়েছে: আগে `path.join((process.cwd(), ".env"))` লেখা ছিল — বাড়তি বন্ধনীর কারণে
+//  শুধু ".env" যেত; এখন সঠিকভাবে cwd + ".env")
+dotenv.config({ path: path.join(process.cwd(), ".env") });
 
 export default {
   NODE_ENV: process.env.NODE_ENV,
   port: process.env.PORT,
   db_url: process.env.DB_URL,
+
   jwt_access_secret: process.env.JWT_ACCESS_SECRET,
-  jwt_access_expires_in: process.env.JWT_ACCESS_EXPIRES_IN,
-  jwt_refresh_secret: process.env.JWT_REFRESH_SECRET,
-  jwt_refresh_expires_in: process.env.JWT_REFRESH_EXPIRES_IN,
-  bcrypt_salt_rounds: process.env.BCRYPT_SALT_ROUND, 
-  frontend_url: process.env.FRONTEND_URL,
-  email: process.env.EMAIL,
-  app_password: process.env.APP_PASSWORD, 
+  bcrypt_salt_rounds: process.env.BCRYPT_SALT_ROUNDS,
+
+  // ✅ FRONTEND_URL-এর localhost fallback আগে auth.service আর mail.service-এ আলাদা আলাদা লেখা ছিল
+  frontend_url: process.env.FRONTEND_URL || "http://localhost:3000",
+
+  resend_api_key: process.env.RESEND_API_KEY,
+  // ✅ "from" ঠিকানার জন্য আগে দুটো আলাদা env ছিল (RESEND_FROM_EMAIL ও MAIL_FROM) আর fallback স্ট্রিং ৪ জায়গায়।
+  // এখন একটাই `mail_from`; পুরনো .env-এ MAIL_FROM থাকলেও কাজ করবে।
+  mail_from:
+    process.env.RESEND_FROM_EMAIL ||
+    process.env.MAIL_FROM ||
+    "Unseal <onboarding@resend.dev>",
+  support_email: process.env.SUPPORT_EMAIL || "support@unsealme.com",
+
+  // ✅ Paddle: আগে এগুলো ConfigService দিয়ে পড়া হতো (বাকি সব এই অবজেক্ট দিয়ে) — এখন একই জায়গায়
+  paddle_env:
+    process.env.PADDLE_ENV === "production"
+      ? ("production" as const)
+      : ("sandbox" as const),
+  paddle_api_key: process.env.PADDLE_API_KEY,
+  paddle_webhook_secret: process.env.PADDLE_WEBHOOK_SECRET,
+  paddle_product_id: process.env.PADDLE_PRODUCT_ID,
 };

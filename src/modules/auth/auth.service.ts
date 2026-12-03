@@ -11,7 +11,7 @@ import {
 import { JwtService } from "@nestjs/jwt";
 import { UserService } from "../user/user.service";
 import * as bcrypt from "bcrypt";
-import { createHash, randomBytes } from "crypto";
+import { randomBytes } from "crypto";
 import { GraphQLError } from "graphql";
 import { StatusCodes } from "http-status-codes";
 import { User } from "../user/user.schema";
@@ -26,12 +26,18 @@ import {
 } from "./dto/auth.dto";
 import { MailService } from "../mail/mail.service";
 import { hasMailServer, isDisposableEmail } from "./email-validation";
+import { normalizeEmail, sha256Hex } from "../../common/utils";
+import config from "src/config";
 
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // ২৪ ঘণ্টা
 const RESEND_COOLDOWN_MS = 60 * 1000; // ৬০ সেকেন্ডে একবারের বেশি নয়
 
-const sha256 = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
+// ✅ ডুপ্লিকেট ফিক্স: আগে এখানে লোকাল `sha256` হেল্পার ছিল (payment.service.ts-এ আলাদা কপি)।
+// এখন দুই জায়গাই src/common/utils.ts-এর sha256Hex ব্যবহার করে।
+
+// ✅ ফিক্স: পাসওয়ার্ড hash-এর salt rounds আগে কোডে হার্ডকোড `10` ছিল, অথচ .env-এ BCRYPT_SALT_ROUNDS ছিল
+// যেটা কেউ পড়ত না। এখন env থেকে নেওয়া হয়; না থাকলে আগের মতোই 10।
+const BCRYPT_SALT_ROUNDS = Number(config.bcrypt_salt_rounds) || 10;
 
 @Injectable()
 export class AuthService {
@@ -49,7 +55,7 @@ export class AuthService {
   // ==================================================
   async signUp(input: SignUpInput): Promise<AuthMessageResponse> {
     const { email, password, name } = input;
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = normalizeEmail(email);
 
     const domain = normalizedEmail.split("@")[1] || "";
     if (isDisposableEmail(domain)) {
@@ -73,7 +79,7 @@ export class AuthService {
       throw new ConflictException("This email is already registered.");
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
     let user: User;
 
     if (existingUser) {
@@ -119,7 +125,7 @@ export class AuthService {
   // VERIFY EMAIL  (single-use, atomic)
   // ==================================================
   async verifyEmail(input: VerifyEmailInput): Promise<AuthMessageResponse> {
-    const tokenHash = sha256(input.token);
+    const tokenHash = sha256Hex(input.token);
 
     // এক query-তে যাচাই + verified + token মুছে ফেলা => দুবার ব্যবহার করা যায় না (race-safe)
     const user = await this.userModel.findOneAndUpdate(
@@ -158,7 +164,7 @@ export class AuthService {
   async resendVerification(
     input: ResendVerificationInput,
   ): Promise<AuthMessageResponse> {
-    const normalizedEmail = input.email.toLowerCase().trim();
+    const normalizedEmail = normalizeEmail(input.email);
 
     const response: AuthMessageResponse = {
       statusCode: StatusCodes.OK,
@@ -185,7 +191,7 @@ export class AuthService {
   // ==================================================
   async login(loginInput: LoginInput) {
     const { email, password } = loginInput;
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = normalizeEmail(email);
 
     const user = await this.userModel.findOne({
       email: normalizedEmail,
@@ -258,14 +264,14 @@ export class AuthService {
       { _id: user._id },
       {
         $set: {
-          emailVerificationTokenHash: sha256(rawToken), // DB-তে শুধু hash
+          emailVerificationTokenHash: sha256Hex(rawToken), // DB-তে শুধু hash
           emailVerificationExpires: new Date(now.getTime() + VERIFICATION_TTL_MS),
           emailVerificationSentAt: now,
         },
       },
     );
 
-    const baseUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+    const baseUrl = config.frontend_url; // ✅ localhost fallback এখন src/config-এ (এক জায়গায়)
     const link = `${baseUrl.replace(/\/$/, "")}/verify-email?token=${rawToken}`;
 
     const sent = await this.mailService.sendVerificationEmail(

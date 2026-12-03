@@ -36,10 +36,7 @@ export class User extends Document {
   role!: string;
 
   @Field(() => String, { nullable: true })
-  @Prop({
-    default:
-      "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_960_720.png",
-  })
+  @Prop({ type: String })
   profilePhoto?: string;
 
   @Field(() => String)
@@ -71,30 +68,6 @@ export class User extends Document {
 
   @Field(() => Date)
   updatedAt!: Date;
-
-  @Field(() => Boolean, { defaultValue: false })
-  @Prop({ default: false })
-  hasActiveSeal?: boolean;
-
-  @Field(() => String, { nullable: true })
-  @Prop({ type: String })
-  sealReferenceId?: string;
-
-  @Field()
-  @Prop({ default: false })
-  isPremium?: boolean;
-
-  @Field()
-  @Prop({ enum: ['free', 'one_time', 'subscription'], default: 'free' })
-  planType?: string;
-
-  @Field(() => String, { nullable: true })
-  @Prop({ type: String, default: null })
-  gumroadSaleId?: string | null;
-
-  @Field(() => Date, { nullable: true })
-  @Prop({ type: Date, default: null })
-  premiumPurchasedAt?: Date | null;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

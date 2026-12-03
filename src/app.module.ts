@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { MongooseModule } from "@nestjs/mongoose";
-import { ConfigModule, ConfigService } from "@nestjs/config";
+import config from "./config";
 import { ApolloDriver, ApolloDriverConfig } from "@nestjs/apollo";
 import { GraphQLModule } from "@nestjs/graphql";
 import { join } from "path";
@@ -8,25 +8,19 @@ import { UserModule } from "./modules/user/user.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { LetterModule } from "./modules/letter/letter.module";
 import { ScheduleModule } from "@nestjs/schedule";
-import { PaymentModule } from "./modules/payment/payment.module";
-import { Contact } from "./modules/contact/contact.schema";
+import { PaymentModule } from "./modules/payment/payment.module"; 
 import { ContactModule } from "./modules/contact/contact.module";
+import { CryptoModule } from "./modules/crypto/crypto.module";
 
 @Module({
   imports: [
     ScheduleModule.forRoot(),
-    ConfigModule.forRoot({
-      isGlobal: true,
-    }),
+    // ✅ ডুপ্লিকেট ফিক্স: আগে এখানে ConfigModule.forRoot() + ConfigService দিয়ে DB_URL পড়া হতো,
+    // অথচ বাকি অ্যাপ src/config থেকে পড়ে (আর সেখানে dotenv-ও আলাদা করে .env লোড করছিল — অর্থাৎ .env দুবার লোড হতো)।
+    // এখন সবকিছু src/config থেকে; ConfigModule আর লাগে না।
 
     // MongoDB Atlas connection setup using Mongoose
-    MongooseModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        uri: configService.get<string>("DB_URL"),
-      }),
-    }),
+    MongooseModule.forRoot(config.db_url as string),
 
     // GraphQL setup
     GraphQLModule.forRoot<ApolloDriverConfig>({
@@ -36,6 +30,7 @@ import { ContactModule } from "./modules/contact/contact.module";
       playground: true,
       context: ({ req, res }) => ({ req, res }),
     }),
+    CryptoModule,
     UserModule,
     AuthModule,
     LetterModule,

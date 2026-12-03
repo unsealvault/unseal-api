@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsArray,
   IsIn,
+  MaxLength,
 } from "class-validator";
 import { Type } from "class-transformer";
 import { Types } from "mongoose";
@@ -22,10 +23,12 @@ export class CreateLetterInput {
   @IsNotEmpty()
   recipientEmail!: string;
 
+  // চিঠির লেখা (plaintext, TLS-এর ওপর দিয়ে আসে)। সার্ভার নিজেই এনক্রিপ্ট করে সেভ করে।
   @Field()
   @IsString()
   @IsNotEmpty()
-  encryptedContent!: string;
+  @MaxLength(20000, { message: "Letter is too long (max 20,000 characters)" })
+  content!: string;
 
   @Field()
   @Type(() => Date)
@@ -69,10 +72,13 @@ export class CreateLetterInput {
   @IsOptional()
   files?: string[];
 
+  // ২ বছরের বেশি দূরের চিঠির জন্য পেমেন্টের গোপন টোকেন (createPaymentCheckout থেকে পাওয়া)।
+  // ২ বছরের মধ্যের (ফ্রি) চিঠিতে লাগে না।
   @Field(() => String, { nullable: true })
   @IsString()
   @IsOptional()
-  paymentId?: string;
+  @MaxLength(128)
+  paymentToken?: string;
 }
 
 @ObjectType()
@@ -86,8 +92,16 @@ export class LetterType {
   @Field()
   recipientEmail!: string;
 
-  @Field()
-  encryptedContent!: string;
+  // শুধু পুরনো (client-mode) চিঠির জন্য; server-mode চিঠিতে null
+  @Field(() => String, { nullable: true })
+  encryptedContent?: string | null;
+
+  // ডিক্রিপ্ট করা লেখা, শুধু অনুমোদিত পাঠক + ডেলিভারি তারিখের পর
+  @Field(() => String, { nullable: true })
+  content?: string | null;
+
+  @Field(() => String)
+  encryptionMode!: string;
 
   @Field()
   status!: string;
@@ -119,7 +133,7 @@ export class LetterType {
   @Field(() => Date)
   createdAt!: Date;
 
-   @Field()
+  @Field(() => String, { nullable: true })
   paymentId?: string;
 
 

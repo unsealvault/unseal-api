@@ -1,6 +1,7 @@
 // src/mail/mail.service.ts
 import { Injectable, Logger } from '@nestjs/common';
 import { Resend } from 'resend';
+import config from 'src/config';
 
 // ইউজারের ইনপুট ইমেইল HTML-এ বসানোর আগে escape করতেই হবে (HTML injection ঠেকাতে)
 const escapeHtml = (s: string = '') =>
@@ -18,7 +19,7 @@ export class MailService {
   private resend: Resend;
 
   constructor() {
-    this.resend = new Resend(process.env.RESEND_API_KEY);
+    this.resend = new Resend(config.resend_api_key);
   }
 
   async sendUnsealNotification(
@@ -26,11 +27,11 @@ export class MailService {
     letterId: string,
     createdAt: Date,
   ): Promise<boolean> {
-    const unsealUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/unseal/${letterId}`;
+    const unsealUrl = `${config.frontend_url}/unseal/${letterId}`; // ✅ fallback এখন src/config-এ
 
     try {
       await this.resend.emails.send({
-        from: 'Unseal <onboarding@resend.dev>', // কাস্টম ডোমেইন ভেরিফাই না করা পর্যন্ত এটি টেস্ট অ্যাড্রেস হিসেবে কাজ করে
+        from: config.mail_from, // ✅ "from" এখন এক জায়গায় (src/config)। কাস্টম ডোমেইন ভেরিফাই না করা পর্যন্ত default টেস্ট অ্যাড্রেস কাজ করে
         to: recipientEmail,
         subject: 'A memory from your past has unlocked 📜',
         html: `
@@ -43,7 +44,7 @@ export class MailService {
 
             <div style="background-color: #141619; border: 1px solid #26292e; border-radius: 8px; padding: 20px; text-align: center; margin-bottom: 24px;">
               <p style="font-size: 14px; color: #ccc; line-height: 1.6; margin: 0 0 16px 0;">
-                A time capsule designated for this address is now ready to be opened. The contents remain client-side encrypted and can only be decrypted in your browser.
+                A time capsule designated for this address is now ready to be opened. Log in with this email address to read it. Letters are stored encrypted (AES-256-GCM) until their delivery date.
               </p>
               <a href="${unsealUrl}" style="display: inline-block; background-color: #991b1b; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 500; padding: 10px 24px; border-radius: 6px; letter-spacing: 0.05em; text-transform: uppercase;">
                 Unseal Capsule
@@ -51,7 +52,7 @@ export class MailService {
             </div>
 
             <p style="font-size: 11px; text-align: center; color: #555; margin: 0;">
-              Zero-Knowledge Architecture · Direct End-to-End Cryptography
+              Encrypted at rest · AES-256-GCM
             </p>
           </div>
         `,
@@ -73,7 +74,7 @@ export class MailService {
     name: string,
     verifyUrl: string,
   ): Promise<boolean> {
-    const from = process.env.MAIL_FROM || 'Unseal <onboarding@resend.dev>';
+    const from = config.mail_from;
     const safeName = escapeHtml(name || 'there');
 
     try {
@@ -134,8 +135,8 @@ export class MailService {
     message: string;
     createdAt: Date;
   }): Promise<boolean> {
-    const to = process.env.SUPPORT_EMAIL || 'support@unsealme.com';
-    const from = process.env.MAIL_FROM || 'Unseal <onboarding@resend.dev>';
+    const to = config.support_email;
+    const from = config.mail_from; // ✅ আগে এখানে আলাদা env (MAIL_FROM) পড়া হতো — এখন একই mail_from
 
     try {
       await this.resend.emails.send({
@@ -176,7 +177,7 @@ export class MailService {
     email: string;
     topic: string;
   }): Promise<boolean> {
-    const from = process.env.MAIL_FROM || 'Unseal <onboarding@resend.dev>';
+    const from = config.mail_from; // ✅ আগে এখানে আলাদা env (MAIL_FROM) পড়া হতো — এখন একই mail_from
 
     try {
       await this.resend.emails.send({
@@ -200,7 +201,7 @@ export class MailService {
             </div>
 
             <p style="font-size: 11px; text-align: center; color: #555; margin: 0;">
-              Never share your capsule's decryption key with anyone — including us.
+              Never share your account password with anyone — including us.
             </p>
           </div>
         `,

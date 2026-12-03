@@ -4,9 +4,10 @@ import { LetterService } from "./letter.service";
 import { CreateLetterInput, LetterType } from "./dto/letter.input";
 import { Letter } from "./letter.schema";
 import { UseGuards } from "@nestjs/common";
-import { GqlAuthGuard } from "../auth/auth.guard"; 
-import { CurrentUser } from "../auth/currentUser.decorator";
+import { GqlAuthGuard, OptionalGqlAuthGuard } from "../auth/auth.guard";
 import { User } from "../user/user.schema";
+import { getClientIp } from "./client-ip";
+import { CurrentUser } from "../user/current-user.decorator";
 
 @Resolver(() => LetterType)
 export class LetterResolver {
@@ -14,34 +15,27 @@ export class LetterResolver {
 
   @Query(() => [Letter], { name: "myLetters" })
   @UseGuards(GqlAuthGuard)
-  async getMyLetters(@CurrentUser() user: User): Promise<Letter[]> {
+  async getMyLetters(
+    @CurrentUser() user: User,
+    @Context() context: any,
+  ): Promise<Letter[]> {
     return this.letterService.getMyLetters(
       user._id.toString(),
-      (user as any).email,
+      getClientIp(context.req),
     );
   }
 
-  // Create / Seal Letter
-  // @Mutation(() => Letter)
-  //   sealLetter(@Args('input') input: CreateLetterInput): Promise<Letter> {
-  //     return this.letterService.sealLetter(input);
-  //   }
-
-  @Mutation(() => Letter) 
-  @UseGuards(GqlAuthGuard)    
+  // লগইন ঐচ্ছিক: গেস্টও চিঠি সিল করতে পারে। লগইন থাকলে JWT থেকে userId বসে
+  // (আগে guard না থাকায় req.user কখনো সেট হতো না)।
+  @Mutation(() => Letter)
+  @UseGuards(OptionalGqlAuthGuard)
   sealLetter(
     @Args("input") input: CreateLetterInput,
     @Context() context: any,
     @CurrentUser() user: { _id?: unknown } | null,
   ): Promise<Letter> {
-    const req = context.req;
-
-   // Get client IP address from request headers or socket
-    const clientIp =
-      (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
-      req.ip ||
-      req.socket?.remoteAddress ||
-      "127.0.0.1";
+    // Get client IP address from request headers or socket
+    const clientIp = getClientIp(context.req);
 
     const authUserId = user?._id ? String(user._id) : undefined;
 
@@ -54,11 +48,19 @@ export class LetterResolver {
     return this.letterService.getPublicLetters();
   }
 
-  // Unseal my Letter by id
+  // Unseal my Letter by id: লগইন লাগবে; শুধু owner বা recipient (ইমেইল মিললে) পড়তে পারে
   @Query(() => LetterType, { nullable: true })
-  async getMyLetterById(@Args("_id") _id: string): Promise<LetterType> {
-    // console.log("from resolver", _id)
-    return this.letterService.findById(_id);
+  @UseGuards(GqlAuthGuard)
+  async getMyLetterById(
+    @Args("_id") _id: string,
+    @CurrentUser() user: User,
+    @Context() context: any,
+  ): Promise<LetterType> {
+    return this.letterService.findById(
+      _id,
+      user._id.toString(),
+      getClientIp(context.req),
+    );
   }
 
  

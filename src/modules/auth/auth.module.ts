@@ -1,4 +1,4 @@
-import { Module, forwardRef } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { PassportModule } from "@nestjs/passport";
 import { JwtModule } from "@nestjs/jwt";
 import { JwtStrategy } from "./jwt.strategy";
@@ -7,7 +7,7 @@ import { UserModule } from "../user/user.module";
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthResolver } from './auth.resolver'; 
 import { User, UserSchema } from "../user/user.schema";
-import { MailService } from "../mail/mail.service";
+import { MailModule } from "../mail/mail.module";
 import config from "src/config";
 
 @Module({
@@ -17,9 +17,14 @@ import config from "src/config";
     JwtModule.register({
       secret: config.jwt_access_secret,
     }),
-    forwardRef(() => UserModule),
+    // ✅ ডুপ্লিকেট ফিক্স: UserModule আর AuthModule আগে একে অপরকে ইমপোর্ট করত (circular + forwardRef)।
+    // UserModule আসলে AuthModule-এর কিছুই ব্যবহার করে না, তাই ওই দিকের ইমপোর্ট সরানো হয়েছে;
+    // এখন forwardRef ছাড়াই সরাসরি UserModule ইমপোর্ট হচ্ছে।
+    UserModule,
+    // ✅ MailService এখানে আলাদা provider না রেখে MailModule থেকে নেওয়া হচ্ছে
+    MailModule,
   ],
-  providers: [AuthService, AuthResolver, JwtStrategy, MailService],
+  providers: [AuthService, AuthResolver, JwtStrategy],
   exports: [AuthService],
 })
 export class AuthModule {}

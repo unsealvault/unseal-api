@@ -1,8 +1,8 @@
-
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -13,16 +13,23 @@ import { Model, Types } from "mongoose";
 import { Letter, LetterDocument } from "./letter.schema";
 import { CreateLetterInput, LetterType } from "./dto/letter.input";
 import { User } from "../user/user.schema";
+import { EnvelopeCryptoService } from "../crypto/envelope-crypto.service";
+import { LetterAuditService } from "./letter-audit.service";
+import { PaymentService } from "../payment/payment.service";
+import {
+  FREE_MAX_MS,
+  FREE_YEARS,
+  ONE_DAY_MS,
+  isPaidDelivery,
+} from "../payment/payment.constants";
+import { normalizeEmail } from "../../common/utils";
 
 // ==================================================
 // PRICING CONFIGURATION
 // ==================================================
-
-// ৩ বছরের কম = FREE
-// ঠিক ৩ বছর বা তার বেশি = PAID
-const FREE_MAX_MS = 3 * 365.25 * 24 * 60 * 60 * 1000;
-
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+// ২ বছর পর্যন্ত FREE; তার বেশি হলে প্রতিটি চিঠির জন্য আলাদা পেমেন্ট (payment.constants.ts)।
+// ফ্রি চিঠির ডেইলি লিমিটে "ফ্রি" বলতে এই সীমার ভেতরের চিঠি বোঝায়।
+// ✅ ডুপ্লিকেট ফিক্স: FREE_MAX_MS আগে এখানে আলাদা করে হিসাব করা ছিল; এখন payment.constants.ts থেকে ইমপোর্ট হয়।
 const DAILY_FREE_LIMIT = 10;
 
 @Injectable()
@@ -33,7 +40,87 @@ export class LetterService {
 
     @InjectModel(User.name)
     private readonly userModel: Model<User>,
+
+    private readonly crypto: EnvelopeCryptoService,
+    private readonly audit: LetterAuditService,
+    private readonly payments: PaymentService,
   ) {}
+
+  private readonly logger = new Logger(LetterService.name);
+
+  // ==================================================
+  // ENCRYPTION HELPERS
+  // ==================================================
+
+  // ডিক্রিপ্ট করা লেখা শুধু ডেলিভারি তারিখ পার হওয়ার পর পাওয়া যায়
+  private isReleased(doc: { deliverAt: Date }): boolean {
+    return new Date(doc.deliverAt).getTime() <= Date.now();
+  }
+
+  // server-mode চিঠির জন্য plaintext; পুরনো (client-mode) চিঠি, অথবা এখনো সময় না হলে null
+  private tryOpen(doc: any): string | null {
+    if (!doc.keyProvider || !doc.wrappedDek) return null;
+    if (!this.isReleased(doc)) return null;
+
+    try {
+      return this.crypto.open(
+        {
+          ciphertext: doc.encryptedContent,
+          wrappedDek: doc.wrappedDek,
+          keyProvider: doc.keyProvider,
+          keyVersion: doc.keyVersion,
+        },
+        doc._id.toString(),
+      );
+    } catch (error) {
+      // চিঠির লেখা বা key কখনো log হয় না, শুধু letter id আর কারণ
+      this.logger.error(
+        `Could not decrypt letter ${doc._id} (provider=${doc.keyProvider}, version=${doc.keyVersion}): ${
+          error instanceof Error ? error.message : "unknown error"
+        }`,
+      );
+      return null;
+    }
+  }
+
+  // GraphQL-এ যা যাবে: wrappedDek/key তথ্য কখনো নয়; server-mode চিঠির ciphertext-ও নয়।
+  // ⚠️ আনসিল (deliverAt) হওয়ার আগে চিঠির কোনো কনটেন্টই ক্লায়েন্টে যায় না — owner/recipient যে-ই হোক:
+  //   • লেখা (content) ও ciphertext: পুরনো client-mode চিঠির key হলো recipientEmail (ভিউয়ারের জানা),
+  //     তাই ciphertext পেলেই ব্রাউজারে আগেভাগে খুলে ফেলা যেত — এখন সময়ের আগে null।
+  //   • মিডিয়া (images/audio/videos/files): আগে লকড অবস্থায়ও URL চলে যেত — এখন ফাঁকা অ্যারে।
+  // সব রিটার্ন পাথ (myLetters, getMyLetterById, sealLetter, publicLetters) এই একটি ফাংশন দিয়ে যায়।
+  private toView(doc: any, content: string | null): any {
+    const o = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
+    const isServerMode = !!o.keyProvider;
+    const released = this.isReleased(o);
+
+    delete o.wrappedDek;
+    delete o.keyProvider;
+    delete o.keyVersion;
+
+    return {
+      ...o,
+      userId: o.userId?.toString(),
+      encryptionMode: isServerMode ? "server" : "client",
+      encryptedContent: isServerMode || !released ? null : o.encryptedContent,
+      content: released ? content : null,
+      images: released ? (o.images ?? []) : [],
+      audio: released ? (o.audio ?? []) : [],
+      videos: released ? (o.videos ?? []) : [],
+      files: released ? (o.files ?? []) : [],
+    };
+  }
+
+  private async emailOfUser(userId: string): Promise<string | undefined> {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new UnauthorizedException("Invalid authentication.");
+    }
+    const user = await this.userModel
+      .findById(userId)
+      .select("email")
+      .lean();
+    return user?.email ? normalizeEmail(user.email) : undefined; // ✅ normalizeEmail কমন হেল্পার
+  }
 
   // ==================================================
   // CREATE / SEAL LETTER
@@ -64,103 +151,128 @@ export class LetterService {
       );
     }
 
-    // 2. Check pricing eligibility
-    // Less than 3 years = FREE
-    // 3 years or more = PAID
+    // 2. ২ বছরের বেশি হলে এই চিঠির জন্য পেমেন্ট লাগবে (গেস্ট ও লগইন — দুজনের জন্যই একই নিয়ম)
+    const isPaidLetter = isPaidDelivery(deliverAt, now);
 
-    const isPaidLetter =
-      deliverAt.getTime() >= now + FREE_MAX_MS;
-
-    // 3. Check Vault Pass
-    let hasActiveSeal = false;
-
-    if (authUserId) {
-      if (!Types.ObjectId.isValid(authUserId)) {
-        throw new UnauthorizedException(
-          "Invalid authentication.",
-        );
-      }
-
-      const owner = await this.userModel
-        .findById(authUserId)
-        .select("hasActiveSeal")
-        .lean();
-
-      hasActiveSeal = !!owner?.hasActiveSeal;
+    if (authUserId && !Types.ObjectId.isValid(authUserId)) {
+      throw new UnauthorizedException("Invalid authentication.");
     }
 
-    // 4. Paid letter requires active Vault Pass
-    if (isPaidLetter && !hasActiveSeal) {
-      if (!authUserId) {
-        throw new UnauthorizedException(
-          "Please log in to schedule a letter for 3 years or more.",
-        );
-      }
-
+    if (isPaidLetter && !input.paymentToken) {
       throw new ForbiddenException(
-        "Vault Pass required to schedule a letter for 3 years or more.",
+        `Payment is required to schedule a letter beyond ${FREE_YEARS} years.`,
       );
     }
 
-    // 5. Free letter daily limit
-    // Maximum 3 free letters per IP in 24 hours.
-    // Active Vault Pass users bypass this limit.
-
-    if (!hasActiveSeal) {
-      const oneDayAgo = new Date(
-        Date.now() - ONE_DAY_MS,
-      );
+    // 3. Free letter daily limit (পেইড চিঠিতে প্রযোজ্য নয়)
+    if (!isPaidLetter) {
+      const oneDayAgo = new Date(Date.now() - ONE_DAY_MS);
 
       const count = await this.letterModel.countDocuments({
         ipAddress: clientIp,
         createdAt: { $gte: oneDayAgo },
         deliverAt: {
-          $lt: new Date(Date.now() + FREE_MAX_MS),
+          $lte: new Date(Date.now() + FREE_MAX_MS),
         },
       });
 
       if (count >= DAILY_FREE_LIMIT) {
         throw new BadRequestException(
-          "Daily limit reached 3/3 free letters for today.",
+          `Daily limit reached (${DAILY_FREE_LIMIT}/${DAILY_FREE_LIMIT} free letters for today).`,
         );
       }
     }
 
-    // 6. Save letter
-    // Authenticated user ID comes only from JWT.
-    // Never trust client-provided userId.
+    // 4. পেইড চিঠি: পেমেন্ট যাচাই করে atomic ভাবে এই চিঠির জন্য "খরচ" করা।
+    // চিঠির _id আগেই ঠিক করা হয়, যাতে পেমেন্ট রেকর্ডে letterId বসে যায়।
+    const _id = new Types.ObjectId();
+    let claimedPaymentId: string | undefined;
 
-    return this.letterModel.create({
-      ...input,
-      deliverAt,
-      ipAddress: clientIp,
-      recipientEmail: input.recipientEmail.toLowerCase().trim(),
-      userId: authUserId
-        ? new Types.ObjectId(authUserId)
-        : undefined,
-      status: "sealed",
-    });
+    if (isPaidLetter) {
+      const claimed = await this.payments.claimPaymentForLetter(
+        input.paymentToken as string,
+        deliverAt,
+        _id,
+      );
+      claimedPaymentId = claimed.transactionId;
+    }
+
+    // 5. Encrypt + save letter
+    // Authenticated user ID comes only from JWT (guest হলে undefined)।
+    // Never trust client-provided userId or paymentId.
+    // চিঠির লেখা সার্ভারে এনক্রিপ্ট হয়: প্রতি চিঠির নিজস্ব DEK, DEK master key দিয়ে wrap।
+    // plaintext কখনো DB-তে যায় না।
+
+    const {
+      content,
+      userId: _clientUserId,
+      paymentToken: _paymentToken,
+      ...rest
+    } = input;
+
+    let created: LetterDocument;
+    try {
+      const sealed = this.crypto.seal(content, _id.toString());
+
+      created = await this.letterModel.create({
+        ...rest,
+        _id,
+        encryptedContent: sealed.ciphertext,
+        wrappedDek: sealed.wrappedDek,
+        keyProvider: sealed.keyProvider,
+        keyVersion: sealed.keyVersion,
+        deliverAt,
+        ipAddress: clientIp,
+        recipientEmail: normalizeEmail(input.recipientEmail), // ✅ normalizeEmail কমন হেল্পার
+        userId: authUserId ? new Types.ObjectId(authUserId) : undefined,
+        paymentId: claimedPaymentId,
+        status: "sealed",
+      });
+
+      await this.audit.record({
+        letterIds: [created._id],
+        action: "seal",
+        actorUserId: authUserId,
+        ip: clientIp,
+        keyVersion: sealed.keyVersion,
+      });
+    } catch (error) {
+      // সেভ ব্যর্থ হলে পেমেন্ট আবার ব্যবহারযোগ্য করা হয়, ইউজারের টাকা নষ্ট হয় না
+      if (claimedPaymentId) {
+        await this.payments
+          .releasePaymentClaim(claimedPaymentId)
+          .catch((e) =>
+            this.logger.error(
+              `Could not release payment ${claimedPaymentId}: ${e instanceof Error ? e.message : e}`,
+            ),
+          );
+      }
+      throw error;
+    }
+
+    return this.toView(created, null);
   }
 
 
   // ==================================================
   // GET PUBLIC LETTERS
   // ==================================================
+  // Public Vault: শুধু ডেলিভারি হয়ে যাওয়া public চিঠি। server-mode চিঠির লেখা এখানে সার্ভারেই ডিক্রিপ্ট হয়।
   async getPublicLetters(): Promise<LetterType[]> {
     const letters = await this.letterModel
       .find({
         visibility: "public",
         status: "delivered",
       })
+      .select("+wrappedDek")
       .sort({ createdAt: -1 })
+      .limit(200)
       .exec();
 
-    return letters.map((letter) => ({
-      ...letter.toObject(),
-      userId: letter.userId?.toString(),
-    }));
+    return letters.map((letter) =>
+      this.toView(letter, this.tryOpen(letter)),
+    );
   }
-  
 
   // ==================================================
   // GET MY LETTERS
@@ -168,8 +280,10 @@ export class LetterService {
 
   async getMyLetters(
     userId: string,
-    userEmail?: string,
+    clientIp?: string,
   ): Promise<Letter[]> {
+    const userEmail = await this.emailOfUser(userId);
+
     const query: any = {
       $or: [
         { userId: new Types.ObjectId(userId) },
@@ -178,21 +292,49 @@ export class LetterService {
 
     if (userEmail) {
       query.$or.push({
-        recipientEmail: userEmail.toLowerCase().trim(),
+        recipientEmail: userEmail,
       });
     }
 
-    return this.letterModel
+    const letters = await this.letterModel
       .find(query)
+      .select("+wrappedDek")
       .sort({ createdAt: -1 })
       .exec();
+
+    const views: Letter[] = [];
+    const decryptedIds: Types.ObjectId[] = [];
+    let keyVersion: string | undefined;
+
+    for (const letter of letters) {
+      const content = this.tryOpen(letter);
+      if (content !== null) {
+        decryptedIds.push(letter._id);
+        keyVersion = letter.keyVersion;
+      }
+      views.push(this.toView(letter, content));
+    }
+
+    await this.audit.record({
+      letterIds: decryptedIds,
+      action: "decrypt",
+      actorUserId: userId,
+      ip: clientIp,
+      keyVersion,
+    });
+
+    return views;
   }
 
   // ==================================================
-  // FIND LETTER BY ID
+  // FIND LETTER BY ID (owner বা recipient, লগইন করা)
   // ==================================================
 
-  async findById(_id: string): Promise<LetterType> {
+  async findById(
+    _id: string,
+    viewerUserId: string,
+    clientIp?: string,
+  ): Promise<LetterType> {
     if (!Types.ObjectId.isValid(_id)) {
       throw new NotFoundException(
         "Invalid Letter ID format",
@@ -201,18 +343,37 @@ export class LetterService {
 
     const result = await this.letterModel
       .findById(_id)
+      .select("+wrappedDek")
       .exec();
 
-    if (!result) {
-      throw new NotFoundException(
-        "Letter not found in the vault",
-      );
+    // অনুমতি না থাকলেও "not found" বলা হয়, যাতে চিঠির অস্তিত্ব ফাঁস না হয়
+    const notFound = new NotFoundException(
+      "Letter not found in the vault",
+    );
+
+    if (!result) throw notFound;
+
+    const viewerEmail = await this.emailOfUser(viewerUserId);
+    const isOwner =
+      !!result.userId && result.userId.toString() === viewerUserId;
+    const isRecipient =
+      !!viewerEmail && result.recipientEmail === viewerEmail;
+
+    if (!isOwner && !isRecipient) throw notFound;
+
+    const content = this.tryOpen(result);
+
+    if (content !== null) {
+      await this.audit.record({
+        letterIds: [result._id],
+        action: "decrypt",
+        actorUserId: viewerUserId,
+        ip: clientIp,
+        keyVersion: result.keyVersion,
+      });
     }
 
-    return {
-      ...result.toObject(),
-      userId: result.userId?.toString(),
-    } as LetterType;
+    return this.toView(result, content);
   }
 
   // ==================================================

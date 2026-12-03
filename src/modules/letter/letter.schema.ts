@@ -18,9 +18,32 @@ export class Letter {
   @Prop({ required: true, trim: true, lowercase: true })
   recipientEmail!: string;
 
+  // নতুন চিঠি (encryptionMode = "server"): base64(iv|tag|ciphertext), AES-256-GCM, প্রতি চিঠির নিজস্ব DEK দিয়ে।
+  // পুরনো চিঠি (encryptionMode = "client"): ব্রাউজারে PBKDF2 + AES-GCM দিয়ে এনক্রিপ্ট করা, ক্লায়েন্টই ডিক্রিপ্ট করে।
+  // server-mode চিঠির ciphertext কখনো ক্লায়েন্টকে পাঠানো হয় না (null যায়)।
+  @Field(() => String, { nullable: true })
+  @Prop({ type: String, required: true })
+  encryptedContent?: string | null;
+
+  // DEK, master key দিয়ে wrap করা। শুধু server-mode চিঠিতে থাকে; default query-তে লোড হয় না, GraphQL-এ যায় না।
+  @Prop({ type: String, required: false, select: false })
+  wrappedDek?: string;
+
+  // কোন ধরনের key provider (এখন শুধু "local"; ভবিষ্যতে "gcp-kms" ইত্যাদি)
+  @Prop({ type: String, required: false, index: true, sparse: true })
+  keyProvider?: string;
+
+  // master key-র version ("v1", "v2"...), rotation-এর জন্য
+  @Prop({ type: String, required: false })
+  keyVersion?: string;
+
+  // ডিক্রিপ্ট করা লেখা: DB-তে সেভ হয় না। শুধু অনুমোদিত পাঠকের জন্য, ডেলিভারি তারিখ পার হওয়ার পর।
+  @Field(() => String, { nullable: true })
+  content?: string | null;
+
+  // "server" = সার্ভারে envelope encryption, "client" = পুরনো ব্রাউজার-সাইড এনক্রিপশন
   @Field(() => String)
-  @Prop({ required: true })
-  encryptedContent!: string;
+  encryptionMode!: string;
 
   @Field(() => Date)
   @Prop({ required: true })

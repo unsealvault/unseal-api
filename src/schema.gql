@@ -17,6 +17,12 @@ type AuthResponse {
   user: User!
 }
 
+type CheckoutResponse {
+  checkout_url: String
+  paymentToken: String!
+  transactionId: String!
+}
+
 type Contact {
   _id: ID!
   createdAt: DateTime!
@@ -69,15 +75,19 @@ input CreateLetterInput {
   audience: String! = "self"
   audio: [String!]! = []
   authorName: String
+  content: String!
   deliverAt: DateTime!
-  encryptedContent: String!
   files: [String!]! = []
   images: [String!]! = []
-  paymentId: String
+  paymentToken: String
   recipientEmail: String!
   userId: ID
   videos: [String!]! = []
   visibility: String! = "private"
+}
+
+input CreatePaymentCheckoutInput {
+  years: Int!
 }
 
 """
@@ -90,9 +100,11 @@ type Letter {
   audience: String!
   audio: [String!]!
   authorName: String
+  content: String
   createdAt: DateTime!
   deliverAt: DateTime!
-  encryptedContent: String!
+  encryptedContent: String
+  encryptionMode: String!
   files: [String!]!
   images: [String!]!
   ipAddress: String
@@ -110,12 +122,14 @@ type LetterType {
   audience: String!
   audio: [String!]!
   authorName: String
+  content: String
   createdAt: DateTime!
   deliverAt: DateTime!
-  encryptedContent: String!
+  encryptedContent: String
+  encryptionMode: String!
   files: [String!]!
   images: [String!]!
-  paymentId: String!
+  paymentId: String
   recipientEmail: String!
   status: String!
   userId: ID
@@ -129,6 +143,7 @@ input LoginInput {
 }
 
 type Mutation {
+  createPaymentCheckout(input: CreatePaymentCheckoutInput!): CheckoutResponse!
   login(loginInput: LoginInput!): AuthResponse!
   resendVerificationEmail(input: ResendVerificationInput!): AuthMessageResponse!
   sealLetter(input: CreateLetterInput!): Letter!
@@ -138,12 +153,55 @@ type Mutation {
   verifyEmail(input: VerifyEmailInput!): AuthMessageResponse!
 }
 
+type PaymentHistoryItem {
+  _id: ID!
+  amountCents: Int
+  consumed: Boolean!
+  currency: String
+  deliverAt: DateTime
+  invoiceNumber: String
+  letterId: ID
+  paidAsGuest: Boolean!
+  paidAt: DateTime
+  paymentMethod: String
+  recipientEmail: String
+  refundedAt: DateTime
+  status: String!
+  transactionId: String
+  years: Int!
+}
+
+type PaymentStatusResponse {
+  consumed: Boolean!
+  status: String!
+  years: Int!
+}
+
+type PaymentTransactionView {
+  _id: ID!
+  amount: String
+  amountUsd: Float
+  completedAt: DateTime
+  consumed: Boolean!
+  createdAt: DateTime!
+  currency: String
+  letterId: ID
+  payerEmail: String
+  refundedAt: DateTime
+  status: String!
+  transactionId: String!
+  userId: ID
+  years: Int!
+}
+
 type Query {
   contactMessages(input: ContactListInput): ContactListResponse!
   getMyLetterById(_id: String!): LetterType
   me: User!
   myLetters: [Letter!]!
-  mySubscriptionStatus(userId: String!): User!
+  myPayments: [PaymentHistoryItem!]!
+  paymentStatus(paymentToken: String!): PaymentStatusResponse!
+  paymentTransactions(limit: Int, status: String): [PaymentTransactionView!]!
   publicLetters: [LetterType!]!
 }
 
@@ -170,17 +228,11 @@ type User {
   _id: ID!
   createdAt: DateTime!
   email: String!
-  gumroadSaleId: String
-  hasActiveSeal: Boolean!
   isDeleted: Boolean!
   isEmailVerified: Boolean!
-  isPremium: Boolean!
   name: String
-  planType: String!
-  premiumPurchasedAt: DateTime
   profilePhoto: String
   role: String!
-  sealReferenceId: String
   status: String!
   updatedAt: DateTime!
 }
