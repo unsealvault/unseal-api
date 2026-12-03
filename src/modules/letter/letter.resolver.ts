@@ -3,6 +3,7 @@ import { Resolver, Query, Mutation, Args, Context } from "@nestjs/graphql";
 import { LetterService } from "./letter.service";
 import { CreateLetterInput, LetterType } from "./dto/letter.input";
 import { Letter } from "./letter.schema";
+import { LetterStats } from "./dto/letter-stats.type";
 import { UseGuards } from "@nestjs/common";
 import { GqlAuthGuard, OptionalGqlAuthGuard } from "../auth/auth.guard";
 import { User } from "../user/user.schema";
@@ -23,6 +24,13 @@ export class LetterResolver {
       user._id.toString(),
       getClientIp(context.req),
     );
+  }
+
+  // প্রোফাইল পেজের সংখ্যা (শুধু count; myLetters-এর মতো সব চিঠি ডিক্রিপ্ট করে না)
+  @Query(() => LetterStats, { name: "myLetterStats" })
+  @UseGuards(GqlAuthGuard)
+  async getMyLetterStats(@CurrentUser() user: User): Promise<LetterStats> {
+    return this.letterService.getMyLetterStats(user._id.toString());
   }
 
   // লগইন ঐচ্ছিক: গেস্টও চিঠি সিল করতে পারে। লগইন থাকলে JWT থেকে userId বসে

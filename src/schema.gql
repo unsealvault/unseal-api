@@ -17,6 +17,11 @@ type AuthResponse {
   user: User!
 }
 
+input ChangePasswordInput {
+  currentPassword: String!
+  newPassword: String!
+}
+
 type CheckoutResponse {
   checkout_url: String
   paymentToken: String!
@@ -117,6 +122,12 @@ type Letter {
   visibility: String!
 }
 
+type LetterStats {
+  locked: Int!
+  total: Int!
+  unsealed: Int!
+}
+
 type LetterType {
   _id: ID!
   audience: String!
@@ -143,6 +154,7 @@ input LoginInput {
 }
 
 type Mutation {
+  changeMyPassword(input: ChangePasswordInput!): AuthMessageResponse!
   createPaymentCheckout(input: CreatePaymentCheckoutInput!): CheckoutResponse!
   login(loginInput: LoginInput!): AuthResponse!
   resendVerificationEmail(input: ResendVerificationInput!): AuthMessageResponse!
@@ -150,6 +162,8 @@ type Mutation {
   sendContactMessage(input: SendContactInput!): ContactResponse!
   signUp(input: SignUpInput!): AuthMessageResponse!
   updateContactStatus(id: String!, status: ContactStatus!): Contact!
+  updateMyPreferences(input: UpdatePreferencesInput!): User!
+  updateMyProfile(input: UpdateProfileInput!): User!
   verifyEmail(input: VerifyEmailInput!): AuthMessageResponse!
 }
 
@@ -198,6 +212,7 @@ type Query {
   contactMessages(input: ContactListInput): ContactListResponse!
   getMyLetterById(_id: String!): LetterType
   me: User!
+  myLetterStats: LetterStats!
   myLetters: [Letter!]!
   myPayments: [PaymentHistoryItem!]!
   paymentStatus(paymentToken: String!): PaymentStatusResponse!
@@ -224,17 +239,40 @@ input SignUpInput {
   password: String!
 }
 
+input UpdatePreferencesInput {
+  defaultPublicAnonymous: Boolean
+  reminderOneMonth: Boolean
+  reminderOneWeek: Boolean
+}
+
+input UpdateProfileInput {
+  backupEmail: String
+  bio: String
+  name: String
+  penName: String
+}
+
 type User {
   _id: ID!
+  backupEmail: String
+  bio: String
   createdAt: DateTime!
   email: String!
   isDeleted: Boolean!
   isEmailVerified: Boolean!
   name: String
+  penName: String
+  preferences: UserPreferences!
   profilePhoto: String
   role: String!
   status: String!
   updatedAt: DateTime!
+}
+
+type UserPreferences {
+  defaultPublicAnonymous: Boolean!
+  reminderOneMonth: Boolean!
+  reminderOneWeek: Boolean!
 }
 
 input VerifyEmailInput {

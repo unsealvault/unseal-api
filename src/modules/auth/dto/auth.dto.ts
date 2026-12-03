@@ -1,5 +1,5 @@
 import { InputType, Field, ObjectType, Int } from '@nestjs/graphql';
-import { IsEmail, IsNotEmpty, MinLength, IsOptional, IsString, Length } from 'class-validator';
+import { IsEmail, IsNotEmpty, MinLength, MaxLength, IsOptional, IsString, Length } from 'class-validator';
 import { User } from '../../user/user.schema';
 
 @InputType()
@@ -75,6 +75,21 @@ export class VerifyEmailInput {
   @IsString()
   @Length(64, 64, { message: 'Invalid verification token' })
   token!: string;
+}
+
+// bcrypt শুধু প্রথম ৭২ বাইট ব্যবহার করে; তাই এর বেশি লম্বা পাসওয়ার্ড নেওয়া হয় না
+@InputType()
+export class ChangePasswordInput {
+  @Field(() => String)
+  @IsString()
+  @IsNotEmpty({ message: 'Current password is required' })
+  currentPassword!: string;
+
+  @Field(() => String)
+  @IsString({ message: 'Password must be a string' })
+  @MinLength(8, { message: 'Password must be at least 8 characters long' })
+  @MaxLength(72, { message: 'Password must be at most 72 characters long' })
+  newPassword!: string;
 }
 
 @InputType()

@@ -327,6 +327,34 @@ export class LetterService {
   }
 
   // ==================================================
+  // GET MY LETTER STATS (শুধু গণনা — কোনো চিঠি ডিক্রিপ্ট বা audit হয় না)
+  // ==================================================
+  // getMyLetters-এর মতোই একই "আমার চিঠি" ফিল্টার, যাতে ড্যাশবোর্ডের সংখ্যার সাথে মেলে।
+
+  async getMyLetterStats(
+    userId: string,
+  ): Promise<{ total: number; locked: number; unsealed: number }> {
+    const userEmail = await this.emailOfUser(userId);
+
+    const mine: any = {
+      $or: [{ userId: new Types.ObjectId(userId) }],
+    };
+    if (userEmail) {
+      mine.$or.push({ recipientEmail: userEmail });
+    }
+
+    const [total, locked] = await Promise.all([
+      this.letterModel.countDocuments(mine),
+      this.letterModel.countDocuments({
+        ...mine,
+        deliverAt: { $gt: new Date() },
+      }),
+    ]);
+
+    return { total, locked, unsealed: total - locked };
+  }
+
+  // ==================================================
   // FIND LETTER BY ID (owner বা recipient, লগইন করা)
   // ==================================================
 

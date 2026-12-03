@@ -8,6 +8,35 @@ export enum USER_ROLE {
   ADMIN = "ADMIN",
 }
 
+// ইউজারের সেটিংস। পুরনো ইউজারদের ডকুমেন্টে এই ফিল্ড না থাকলে Mongoose নিজেই default বসিয়ে দেয়।
+@ObjectType()
+@Schema({ _id: false })
+export class UserPreferences {
+  // পাবলিক চিঠিতে pen name-এর বদলে "Anonymous" দেখানো হবে কি না
+  @Field(() => Boolean)
+  @Prop({ type: Boolean, default: true })
+  defaultPublicAnonymous!: boolean;
+
+  // ডেলিভারির ৩০ দিন আগে রিমাইন্ডার ইমেইল
+  @Field(() => Boolean)
+  @Prop({ type: Boolean, default: true })
+  reminderOneMonth!: boolean;
+
+  // ডেলিভারির ৭ দিন আগে রিমাইন্ডার ইমেইল
+  @Field(() => Boolean)
+  @Prop({ type: Boolean, default: true })
+  reminderOneWeek!: boolean;
+}
+
+export const UserPreferencesSchema =
+  SchemaFactory.createForClass(UserPreferences);
+
+export const PROFILE_LIMITS = {
+  NAME_MAX: 60,
+  PEN_NAME_MAX: 40,
+  BIO_MAX: 280,
+} as const;
+
 @ObjectType()
 @Schema({ timestamps: true })
 export class User extends Document {
@@ -38,6 +67,25 @@ export class User extends Document {
   @Field(() => String, { nullable: true })
   @Prop({ type: String })
   profilePhoto?: string;
+
+  // ---------- Profile ----------
+  // পাবলিক আর্কাইভে চিঠি শেয়ার করলে এই নামে দেখানো হয়
+  @Field(() => String, { nullable: true })
+  @Prop({ type: String, trim: true, maxlength: PROFILE_LIMITS.PEN_NAME_MAX })
+  penName?: string;
+
+  @Field(() => String, { nullable: true })
+  @Prop({ type: String, trim: true, maxlength: PROFILE_LIMITS.BIO_MAX })
+  bio?: string;
+
+  // দীর্ঘমেয়াদি চিঠির জন্য বিকল্প যোগাযোগের ইমেইল (লগইন ইমেইল নয়)
+  @Field(() => String, { nullable: true })
+  @Prop({ type: String, trim: true, lowercase: true })
+  backupEmail?: string;
+
+  @Field(() => UserPreferences)
+  @Prop({ type: UserPreferencesSchema, default: () => ({}) })
+  preferences!: UserPreferences;
 
   @Field(() => String)
   @Prop({ default: STATUS.Active, enum: STATUS })

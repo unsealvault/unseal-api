@@ -19,6 +19,7 @@ import { InjectModel } from "@nestjs/mongoose";
 import { Model } from "mongoose";
 import {
   AuthMessageResponse,
+  ChangePasswordInput,
   LoginInput,
   ResendVerificationInput,
   SignUpInput,
@@ -232,6 +233,43 @@ export class AuthService {
       accessToken,
       refreshToken,
       user,
+    };
+  }
+
+  // ==================================================
+  // CHANGE PASSWORD (লগইন করা ইউজার, বর্তমান পাসওয়ার্ড দিয়ে যাচাই)
+  // ==================================================
+  async changePassword(
+    userId: string,
+    input: ChangePasswordInput,
+  ): Promise<AuthMessageResponse> {
+    const user = await this.userModel.findById(userId);
+
+    if (!user || user.isDeleted) {
+      throw new UnauthorizedException("User not found");
+    }
+
+    const isCurrentValid = await bcrypt.compare(
+      input.currentPassword,
+      user.password,
+    );
+    if (!isCurrentValid) {
+      throw new BadRequestException("Current password is incorrect");
+    }
+
+    if (input.currentPassword === input.newPassword) {
+      throw new BadRequestException(
+        "New password must be different from your current password",
+      );
+    }
+
+    user.password = await bcrypt.hash(input.newPassword, BCRYPT_SALT_ROUNDS);
+    await user.save();
+
+    return {
+      statusCode: StatusCodes.OK,
+      success: true,
+      message: "Your password has been updated.",
     };
   }
 

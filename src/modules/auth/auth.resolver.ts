@@ -4,6 +4,7 @@ import { AuthService } from "./auth.service";
 import {
   AuthMessageResponse,
   AuthResponse,
+  ChangePasswordInput,
   LoginInput,
   ResendVerificationInput,
   SignUpInput,
@@ -50,6 +51,16 @@ export class AuthResolver {
     this.setAuthCookies(context, result.accessToken, result.refreshToken);
 
     return result;
+  }
+
+  // CHANGE PASSWORD (লগইন লাগবে; userId JWT থেকে)
+  @Mutation(() => AuthMessageResponse)
+  @UseGuards(GqlAuthGuard)
+  async changeMyPassword(
+    @CurrentUser() user: User,
+    @Args('input') input: ChangePasswordInput,
+  ): Promise<AuthMessageResponse> {
+    return this.authService.changePassword(user._id.toString(), input);
   }
 
   // ME QUERY
