@@ -31,6 +31,9 @@ import { normalizeEmail } from "../../common/utils";
 // ফ্রি চিঠির ডেইলি লিমিটে "ফ্রি" বলতে এই সীমার ভেতরের চিঠি বোঝায়।
 // ✅ ডুপ্লিকেট ফিক্স: FREE_MAX_MS আগে এখানে আলাদা করে হিসাব করা ছিল; এখন payment.constants.ts থেকে ইমপোর্ট হয়।
 const DAILY_FREE_LIMIT = 10;
+// গেস্ট (অ্যাকাউন্টহীন) চিঠির জন্য: একই প্রাপকের ঠিকানায় ২৪ ঘণ্টায় সর্বোচ্চ এতগুলো।
+// IP/captcha পার করেও কেউ যেন একজনের inbox ভরে দিতে না পারে।
+const GUEST_MAX_PER_RECIPIENT_PER_DAY = 3;
 
 @Injectable()
 export class LetterService {
@@ -179,6 +182,21 @@ export class LetterService {
       if (count >= DAILY_FREE_LIMIT) {
         throw new BadRequestException(
           `Daily limit reached (${DAILY_FREE_LIMIT}/${DAILY_FREE_LIMIT} free letters for today).`,
+        );
+      }
+    }
+
+    // 3b. গেস্ট: প্রাপক-ভিত্তিক সীমা (পেমেন্ট "খরচ" হওয়ার আগেই, যাতে টাকা আটকে না যায়)
+    if (!authUserId) {
+      const toRecipient = await this.letterModel.countDocuments({
+        recipientEmail: normalizeEmail(input.recipientEmail),
+        userId: null, // গেস্ট চিঠি (userId নেই)
+        createdAt: { $gte: new Date(Date.now() - ONE_DAY_MS) },
+      });
+
+      if (toRecipient >= GUEST_MAX_PER_RECIPIENT_PER_DAY) {
+        throw new BadRequestException(
+          "Too many letters have been scheduled for this recipient today. Please try again tomorrow, or sign in.",
         );
       }
     }

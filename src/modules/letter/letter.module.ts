@@ -9,18 +9,30 @@ import { MailModule } from '../mail/mail.module';
 import { LetterAuditLog, LetterAuditLogSchema } from './letter-audit.schema';
 import { LetterAuditService } from './letter-audit.service';
 import { PaymentModule } from '../payment/payment.module';
+import {
+  LetterNotification,
+  LetterNotificationSchema,
+} from './letter-notification.schema';
+import { LetterNotificationService } from './letter-notification.service';
 
 @Module({
   imports: [
     PaymentModule,
-    MailModule, // ✅ ডুপ্লিকেট ফিক্স: MailService এখন আলাদা provider নয়, MailModule থেকে আসে
+    MailModule,
     MongooseModule.forFeature([
       { name: Letter.name, schema: LetterSchema },
       { name: User.name, schema: UserSchema },
       { name: LetterAuditLog.name, schema: LetterAuditLogSchema },
+      { name: LetterNotification.name, schema: LetterNotificationSchema },
     ]),
   ],
-  providers: [LetterService, LetterResolver, DeliveryTask, LetterAuditService],
+  providers: [
+    LetterService,
+    LetterResolver,
+    DeliveryTask,
+    LetterAuditService,
+    LetterNotificationService,
+  ],
   exports: [LetterService],
 })
 export class LetterModule {}

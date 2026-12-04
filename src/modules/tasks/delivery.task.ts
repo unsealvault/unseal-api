@@ -1,39 +1,38 @@
 // src/tasks/delivery.task.ts
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { LetterService } from '../letter/letter.service';
-import { MailService } from '../mail/mail.service';
+import { LetterNotificationService } from '../letter/letter-notification.service';
 
+// প্রতি মিনিটে: ১) সময় হওয়া চিঠি "delivered" + outbox-এ রো, ২) outbox থেকে ইমেইল পাঠানো (retry/backoff সহ)।
+// চিঠির status ইমেইলের সাফল্যের ওপর নির্ভর করে না; ইমেইলের অবস্থা থাকে outbox-এ।
 @Injectable()
 export class DeliveryTask {
   private readonly logger = new Logger(DeliveryTask.name);
+  private running = false; // একই instance-এ আগের tick শেষ না হলে নতুনটা শুরু হবে না
 
-  constructor(
-    private readonly letterService: LetterService,
-    private readonly mailService: MailService,
-  ) {}
+  constructor(private readonly notifications: LetterNotificationService) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
   async handleCronDeliveries() {
-    const dueLetters = await this.letterService.getDueLetters();
+    if (this.running) return;
+    this.running = true;
 
-    if (dueLetters.length === 0) {
-      return;
-    }
+    try {
+      const released = await this.notifications.releaseDueLetters();
+      // ৫০ সেকেন্ডের মধ্যে যতটা পারে; বাকিটা পরের tick-এ (একাধিক instance হলেও atomic claim নিরাপদ)
+      const stats = await this.notifications.dispatchPending(Date.now() + 50_000);
 
-    this.logger.log(`Processing unseal dispatch for ${dueLetters.length} capsules...`);
-
-    for (const letter of dueLetters) {
-      const emailSent = await this.mailService.sendUnsealNotification(
-        letter.recipientEmail,
-        letter._id.toString(),
-        (letter as any).createdAt || new Date(),
-      );
-
-      if (emailSent) {
-        await this.letterService.markAsDelivered(letter._id.toString());
-        this.logger.log(`Letter ${letter._id} marked as delivered.`);
+      if (released || stats.sent || stats.retried || stats.failed) {
+        this.logger.log(
+          `Unseal tick: released=${released} sent=${stats.sent} retried=${stats.retried} failed=${stats.failed}`,
+        );
       }
+    } catch (error) {
+      this.logger.error(
+        `Delivery tick failed: ${error instanceof Error ? error.message : error}`,
+      );
+    } finally {
+      this.running = false;
     }
   }
 }

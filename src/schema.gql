@@ -157,6 +157,8 @@ type Mutation {
   changeMyPassword(input: ChangePasswordInput!): AuthMessageResponse!
   createPaymentCheckout(input: CreatePaymentCheckoutInput!): CheckoutResponse!
   login(loginInput: LoginInput!): AuthResponse!
+  logout: AuthMessageResponse!
+  refreshToken: AuthResponse!
   resendVerificationEmail(input: ResendVerificationInput!): AuthMessageResponse!
   sealLetter(input: CreateLetterInput!): Letter!
   sendContactMessage(input: SendContactInput!): ContactResponse!

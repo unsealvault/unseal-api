@@ -10,13 +10,19 @@ import {
   SendContactInput,
 } from "./dto/contact.input";
 import { CurrentUser } from "../user/current-user.decorator";
+import { Throttle } from "@nestjs/throttler";
+import { LIMITS } from "../../common/throttle/throttle.config";
+import { TurnstileGuard } from "../captcha/turnstile.guard";
+import { getClientIp } from "../letter/client-ip";
 
 @Resolver(() => Contact)
 export class ContactResolver {
   constructor(private readonly contactService: ContactService) { }
 
-  // Public — লগইন ছাড়াই যে কেউ পাঠাতে পারবে
+  // Public — লগইন ছাড়াই যে কেউ পাঠাতে পারবে (auto-reply যেকোনো ঠিকানায় যায় বলে: throttle + captcha)
   @Mutation(() => ContactResponse)
+  @Throttle(LIMITS.contact)
+  @UseGuards(TurnstileGuard)
   sendContactMessage(
     @Args("input") input: SendContactInput,
     @Context() context: any,
@@ -24,11 +30,7 @@ export class ContactResolver {
   ): Promise<ContactResponse> {
     const req = context.req;
 
-    const ip =
-      (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
-      req.ip ||
-      req.socket?.remoteAddress ||
-      "127.0.0.1";
+    const ip = getClientIp(req); // জাল X-Forwarded-For নয়, যাচাই-করা IP
 
     return this.contactService.sendMessage(input, {
       ip,

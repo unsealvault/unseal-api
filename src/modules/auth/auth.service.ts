@@ -16,7 +16,7 @@ import { GraphQLError } from "graphql";
 import { StatusCodes } from "http-status-codes";
 import { User } from "../user/user.schema";
 import { InjectModel } from "@nestjs/mongoose";
-import { Model } from "mongoose";
+import { HydratedDocument, Model } from "mongoose";
 import {
   AuthMessageResponse,
   ChangePasswordInput,
@@ -29,6 +29,7 @@ import { MailService } from "../mail/mail.service";
 import { hasMailServer, isDisposableEmail } from "./email-validation";
 import { normalizeEmail, sha256Hex } from "../../common/utils";
 import config from "src/config";
+import { ACCESS_TOKEN_TTL, REFRESH_TOKEN_TTL } from "./auth-cookie";
 
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // ২৪ ঘণ্টা
 const RESEND_COOLDOWN_MS = 60 * 1000; // ৬০ সেকেন্ডে একবারের বেশি নয়
@@ -216,20 +217,65 @@ export class AuthService {
       );
     }
 
-    const payload = {
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-    };
+    return this.issueTokens(user, "User logged in successfully");
+  }
 
-    const accessToken = this.jwtService.sign(payload, { expiresIn: "7d" });
-    const refreshToken = this.jwtService.sign(payload, { expiresIn: "7d" });
+  // ==================================================
+  // REFRESH TOKEN  (cookie-র refreshToken দিয়ে নতুন access + refresh token — rotation)
+  // ==================================================
+  async refreshTokens(refreshToken?: string) {
+    if (!refreshToken) {
+      throw new UnauthorizedException("Refresh token missing");
+    }
+
+    let payload: { _id?: string; type?: string };
+    try {
+      payload = await this.jwtService.verifyAsync(refreshToken, {
+        secret: config.jwt_refresh_secret,
+      });
+    } catch {
+      throw new UnauthorizedException("Invalid or expired refresh token");
+    }
+
+    // শুধু `type: "refresh"` token-ই চলবে (access token দিয়ে refresh করা যাবে না)
+    if (payload?.type !== "refresh" || !payload._id) {
+      throw new UnauthorizedException("Invalid refresh token");
+    }
+
+    // ইউজার এখনো আছে কিনা + role/name নতুন করে DB থেকে নেওয়া হয়
+    const user = await this.userModel.findOne({
+      _id: payload._id,
+      isDeleted: false,
+    });
+    if (!user || !user.isEmailVerified) {
+      throw new UnauthorizedException("User not found");
+    }
+
+    return this.issueTokens(user, "Token refreshed successfully");
+  }
+
+  // access (১৫ মিনিট) + refresh (৭ দিন, আলাদা secret) token তৈরি — login আর refresh দুটোই এটা ব্যবহার করে
+  private issueTokens(user: HydratedDocument<User>, message: string) {
+    const accessToken = this.jwtService.sign(
+      {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        type: "access",
+      },
+      { expiresIn: ACCESS_TOKEN_TTL },
+    );
+
+    const refreshToken = this.jwtService.sign(
+      { _id: user._id, type: "refresh" },
+      { secret: config.jwt_refresh_secret, expiresIn: REFRESH_TOKEN_TTL },
+    );
 
     return {
       statusCode: StatusCodes.OK,
       success: true,
-      message: "User logged in successfully",
+      message,
       accessToken,
       refreshToken,
       user,

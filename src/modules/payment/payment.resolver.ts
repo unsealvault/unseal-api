@@ -4,6 +4,8 @@ import { PaymentService } from './payment.service';
 import { GqlAuthGuard, OptionalGqlAuthGuard } from '../auth/auth.guard';
 import { CurrentUser } from '../user/current-user.decorator';
 import { getClientIp } from '../letter/client-ip';
+import { Throttle } from '@nestjs/throttler';
+import { LIMITS } from '../../common/throttle/throttle.config';
 import {
   CheckoutResponse,
   CreatePaymentCheckoutInput,
@@ -19,6 +21,7 @@ export class PaymentResolver {
   // লগইন ছাড়াও চলে (গেস্ট পেমেন্ট)। লগইন থাকলে userId আসে JWT থেকে —
   // ক্লায়েন্টের পাঠানো userId কখনো বিশ্বাস করা হয় না।
   @Mutation(() => CheckoutResponse, { name: 'createPaymentCheckout' })
+  @Throttle(LIMITS.checkout)
   @UseGuards(OptionalGqlAuthGuard)
   async createPaymentCheckout(
     @Args('input') input: CreatePaymentCheckoutInput,

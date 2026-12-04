@@ -16,6 +16,24 @@ export default {
   db_url: process.env.DB_URL,
 
   jwt_access_secret: process.env.JWT_ACCESS_SECRET,
+  // ✅ refresh token আলাদা secret দিয়ে সাইন হয়। JWT_REFRESH_SECRET না থাকলে access secret-এ fallback করে
+  // (তখনও token-এর `type` claim দিয়ে access/refresh আলাদা রাখা হয়)।
+  jwt_refresh_secret:
+    process.env.JWT_REFRESH_SECRET || process.env.JWT_ACCESS_SECRET,
+  // ✅ API-র সামনে কয়টা reverse proxy আছে (nginx = 1; Cloudflare + nginx = 2)। req.ip এর ওপর নির্ভর করে,
+  // তাই ভুল সংখ্যা দিলে ক্লায়েন্ট নিজের IP জাল করতে পারবে।
+  // ⚠️ `|| 1` ভুল ছিল: TRUST_PROXY_HOPS=0 (লোকাল, সামনে proxy নেই) দিলেও 1 হয়ে যেত
+  trust_proxy_hops:
+    process.env.TRUST_PROXY_HOPS !== undefined && process.env.TRUST_PROXY_HOPS !== ''
+      ? Number(process.env.TRUST_PROXY_HOPS)
+      : 1,
+
+  // ✅ Cloudflare Turnstile (captcha) — secret শুধু সার্ভারে। production-এ না থাকলে সব captcha-protected mutation বন্ধ (fail-closed)।
+  turnstile_secret_key: process.env.TURNSTILE_SECRET_KEY,
+
+  // ✅ ঐচ্ছিক: auth cookie-র domain attribute (যেমন ".unsealme.com")। সেট হলে cookie সেট ও clear — দুই জায়গাতেই
+  // একই মান যায় (না মিললে browser cookie মুছবে না)। না থাকলে host-only cookie।
+  cookie_domain: process.env.COOKIE_DOMAIN || undefined,
   bcrypt_salt_rounds: process.env.BCRYPT_SALT_ROUNDS,
 
   // ✅ FRONTEND_URL-এর localhost fallback আগে auth.service আর mail.service-এ আলাদা আলাদা লেখা ছিল

@@ -13,6 +13,16 @@ const escapeHtml = (s: string = '') =>
     .replace(/'/g, '&#39;');
 
 
+// outbox worker এই ফলাফল দেখে সিদ্ধান্ত নেয়: retry / নতুন key / চূড়ান্ত failed
+export type MailSendResult =
+  | { ok: true }
+  | {
+      ok: false;
+      permanent: boolean; // true হলে আর retry নয় (ভুল ঠিকানা ইত্যাদি)
+      unknownOutcome: boolean; // true হলে মেইল গিয়ে থাকতে পারে → পরের বার একই idempotency key
+      message: string;
+    };
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -26,11 +36,14 @@ export class MailService {
     recipientEmail: string,
     letterId: string,
     createdAt: Date,
-  ): Promise<boolean> {
+    idempotencyKey: string,
+  ): Promise<MailSendResult> {
     const unsealUrl = `${config.frontend_url}/unseal/${letterId}`; // ✅ fallback এখন src/config-এ
 
     try {
-      await this.resend.emails.send({
+      // Resend SDK API-র ব্যর্থতায় throw করে না; { data, error } ফেরত দেয়
+      const { error } = await this.resend.emails.send(
+        {
         from: config.mail_from, // ✅ "from" এখন এক জায়গায় (src/config)। কাস্টম ডোমেইন ভেরিফাই না করা পর্যন্ত default টেস্ট অ্যাড্রেস কাজ করে
         to: recipientEmail,
         subject: 'A memory from your past has unlocked 📜',
@@ -56,13 +69,34 @@ export class MailService {
             </p>
           </div>
         `,
-      });
+        },
+        { idempotencyKey }, // একই key দিয়ে আবার পাঠালে Resend duplicate মেইল পাঠায় না
+      );
 
-      this.logger.log(`Dispatch notification sent successfully to ${recipientEmail}`);
-      return true;
+      if (!error) {
+        this.logger.log(`Dispatch notification sent successfully to ${recipientEmail}`);
+        return { ok: true };
+      }
+
+      const status = (error as { statusCode?: number | null }).statusCode ?? null;
+      // 4xx (408/409/429 বাদে) = অনুরোধই ভুল (ভুল ঠিকানা ইত্যাদি), retry করে লাভ নেই
+      const permanent =
+        status !== null && status >= 400 && status < 500 && ![408, 409, 429].includes(status);
+      // নেটওয়ার্ক ত্রুটি, 5xx, timeout, বা 409 (একই key এখনো চলছে): মেইল গিয়ে থাকতে পারে
+      const unknownOutcome =
+        status === null || status >= 500 || status === 408 || status === 409;
+
+      this.logger.warn(`Resend rejected unseal email to ${recipientEmail}: ${error.message}`);
+      return { ok: false, permanent, unknownOutcome, message: error.message };
     } catch (error) {
+      // fetch নিজেই ব্যর্থ — ফল অনিশ্চিত
       this.logger.error(`Failed to send unseal email to ${recipientEmail}`, error);
-      return false;
+      return {
+        ok: false,
+        permanent: false,
+        unknownOutcome: true,
+        message: error instanceof Error ? error.message : 'unexpected error',
+      };
     }
   }
 

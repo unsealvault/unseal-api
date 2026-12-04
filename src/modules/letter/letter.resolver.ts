@@ -9,6 +9,9 @@ import { GqlAuthGuard, OptionalGqlAuthGuard } from "../auth/auth.guard";
 import { User } from "../user/user.schema";
 import { getClientIp } from "./client-ip";
 import { CurrentUser } from "../user/current-user.decorator";
+import { Throttle } from "@nestjs/throttler";
+import { LIMITS } from "../../common/throttle/throttle.config";
+import { GuestTurnstileGuard } from "../captcha/turnstile.guard";
 
 @Resolver(() => LetterType)
 export class LetterResolver {
@@ -35,8 +38,11 @@ export class LetterResolver {
 
   // লগইন ঐচ্ছিক: গেস্টও চিঠি সিল করতে পারে। লগইন থাকলে JWT থেকে userId বসে
   // (আগে guard না থাকায় req.user কখনো সেট হতো না)।
+  // ⚠️ গেস্ট হলে captcha বাধ্যতামূলক (লগইন থাকলে লাগে না) — নইলে যে কেউ আমাদের ডোমেইন থেকে
+  // যেকোনো ঠিকানায় ইমেইল পাঠাতে পারত। guard-এর ক্রম গুরুত্বপূর্ণ: আগে auth, তারপর captcha।
   @Mutation(() => Letter)
-  @UseGuards(OptionalGqlAuthGuard)
+  @Throttle(LIMITS.sealLetter)
+  @UseGuards(OptionalGqlAuthGuard, GuestTurnstileGuard)
   sealLetter(
     @Args("input") input: CreateLetterInput,
     @Context() context: any,

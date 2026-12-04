@@ -1,7 +1,10 @@
 import * as common from '@nestjs/common';
 import type { Request } from 'express';
+import { SkipThrottle } from '@nestjs/throttler';
 import { PaymentService } from './payment.service';
 
+// Paddle-এর server থেকে আসে, signature যাচাই হয় — IP throttle থেকে বাদ
+@SkipThrottle()
 @common.Controller('webhooks')
 export class PaymentWebhookController {
   constructor(private readonly paymentService: PaymentService) {}

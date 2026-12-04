@@ -33,6 +33,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
       throw new UnauthorizedException("Invalid token");
     }
 
+    // refresh token দিয়ে API access করা যাবে না
+    if (payload.type === "refresh") {
+      throw new UnauthorizedException("Invalid token type");
+    }
+
     if (!payload._id) {
       throw new UnauthorizedException("Invalid token: Missing user ID...");
     }

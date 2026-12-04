@@ -10,7 +10,7 @@ async function bootstrap() {
   // const app = await NestFactory.create(AppModule);
   // const app = await NestFactory.create<NestExpressApplication>(AppModule);
 const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true }); // Paddle webhook signature verification-এর জন্য raw body দরকার
-  app.set('trust proxy', 1);
+  app.set('trust proxy', config.trust_proxy_hops); // TRUST_PROXY_HOPS — req.ip (আর তাই সব rate limit) এর ওপর নির্ভর করে
 
   // CORS setup
   app.enableCors({
