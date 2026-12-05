@@ -19,15 +19,10 @@ import { CaptchaModule } from "./modules/captcha/captcha.module";
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
-    // ✅ Rate limiting: সব operation-এ সাধারণ সীমা; স্পর্শকাতর mutation-এ @Throttle(LIMITS.xxx) দিয়ে কড়া সীমা।
-    // ⚠️ storage এখন in-memory — একাধিক server instance চালালে (বা restart-এ) গণনা আলাদা/শূন্য হয়;
-    //    তখন @nest-lab/throttler-storage-redis ব্যবহার করুন।
+    ScheduleModule.forRoot(), 
     ThrottlerModule.forRoot({ throttlers: [{ name: "default", ...DEFAULT_LIMIT }] }),
     CaptchaModule,
-    // ✅ ডুপ্লিকেট ফিক্স: আগে এখানে ConfigModule.forRoot() + ConfigService দিয়ে DB_URL পড়া হতো,
-    // অথচ বাকি অ্যাপ src/config থেকে পড়ে (আর সেখানে dotenv-ও আলাদা করে .env লোড করছিল — অর্থাৎ .env দুবার লোড হতো)।
-    // এখন সবকিছু src/config থেকে; ConfigModule আর লাগে না।
+ 
 
     // MongoDB Atlas connection setup using Mongoose
     MongooseModule.forRoot(config.db_url as string),

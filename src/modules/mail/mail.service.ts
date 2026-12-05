@@ -156,6 +156,60 @@ export class MailService {
   }
 
   // ==================================================
+  // PASSWORD RESET
+  // ==================================================
+  async sendPasswordResetEmail(
+    to: string,
+    name: string,
+    resetUrl: string,
+  ): Promise<boolean> {
+    const from = config.mail_from;
+    const safeName = escapeHtml(name || 'there');
+
+    try {
+      const { error } = await this.resend.emails.send({
+        from,
+        to,
+        subject: 'Reset your Unseal password',
+        text: `Hi ${name || 'there'},\n\nWe received a request to reset your Unseal password. Use this link to choose a new one:\n${resetUrl}\n\nThis link expires in 1 hour and can be used only once. If you didn't ask for this, you can ignore this email — your password won't change.`,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 24px; background-color: #0b0c0e; color: #ededed; border-radius: 12px; border: 1px solid #222;">
+            <div style="text-align: center; margin-bottom: 24px;">
+              <span style="font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #991b1b; font-weight: 600;">Unseal Protocol</span>
+              <h1 style="font-size: 22px; font-weight: 500; margin-top: 8px; color: #ffffff;">Reset your password</h1>
+            </div>
+
+            <div style="background-color: #141619; border: 1px solid #26292e; border-radius: 8px; padding: 20px; text-align: center; margin-bottom: 24px;">
+              <p style="font-size: 14px; color: #ccc; line-height: 1.6; margin: 0 0 16px 0;">
+                Hi ${safeName}, we received a request to reset your password. Click the button below to choose a new one.
+              </p>
+              <a href="${resetUrl}" style="display: inline-block; background-color: #991b1b; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 500; padding: 10px 24px; border-radius: 6px; letter-spacing: 0.05em; text-transform: uppercase;">
+                Reset Password
+              </a>
+              <p style="font-size: 12px; color: #888; line-height: 1.6; margin: 16px 0 0 0;">
+                This link expires in 1 hour and can be used only once.
+              </p>
+            </div>
+
+            <p style="font-size: 11px; text-align: center; color: #555; margin: 0;">
+              Didn't ask for this? You can safely ignore this email — your password won't change.
+            </p>
+          </div>
+        `,
+      });
+
+      if (error) {
+        this.logger.error(`Resend rejected password reset email: ${error.message}`);
+        return false;
+      }
+      return true;
+    } catch (error) {
+      this.logger.error('Failed to send password reset email', error);
+      return false;
+    }
+  }
+
+  // ==================================================
   // CONTACT FORM EMAILS
   // ==================================================
 

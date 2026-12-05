@@ -11,6 +11,10 @@ export const LIMITS = {
   resendVerification: { default: { limit: 3, ttl: 10 * MINUTE } },
   verifyEmail: { default: { limit: 10, ttl: 10 * MINUTE } },
   changePassword: { default: { limit: 5, ttl: 10 * MINUTE } },
+  googleLogin: { default: { limit: 10, ttl: MINUTE } },
+  forgotPassword: { default: { limit: 3, ttl: 10 * MINUTE } },
+  resetPassword: { default: { limit: 5, ttl: 10 * MINUTE } },
+  deleteAccount: { default: { limit: 5, ttl: 10 * MINUTE } },
   // frontend প্রতি page load-এ (guest হলেও) একবার refresh চেষ্টা করে — তাই একটু উদার
   refreshToken: { default: { limit: 30, ttl: MINUTE } },
   sealLetter: { default: { limit: 10, ttl: HOUR } },

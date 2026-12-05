@@ -31,6 +31,10 @@ export default {
   // ✅ Cloudflare Turnstile (captcha) — secret শুধু সার্ভারে। production-এ না থাকলে সব captcha-protected mutation বন্ধ (fail-closed)।
   turnstile_secret_key: process.env.TURNSTILE_SECRET_KEY,
 
+  // ✅ Google login — OAuth Client ID (Google Cloud Console > Credentials > OAuth client ID, type "Web application")।
+  // ID token-এর `aud` এর সাথে মিলিয়ে যাচাই হয়; না থাকলে loginWithGoogle বন্ধ থাকে (secret লাগে না)।
+  google_client_id: process.env.GOOGLE_CLIENT_ID,
+
   // ✅ ঐচ্ছিক: auth cookie-র domain attribute (যেমন ".unsealme.com")। সেট হলে cookie সেট ও clear — দুই জায়গাতেই
   // একই মান যায় (না মিললে browser cookie মুছবে না)। না থাকলে host-only cookie।
   cookie_domain: process.env.COOKIE_DOMAIN || undefined,

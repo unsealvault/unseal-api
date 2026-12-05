@@ -40,6 +40,7 @@
     "cookie-parser": "^1.4.7",
     "disposable-email-domains": "^1.0.62",
     "dotenv": "^17.4.2",
+    "google-auth-library": "^11.3.4",
     "graphql": "^16.13.2",
     "http-status-codes": "^2.3.0",
     "mongoose": "^9.4.1",

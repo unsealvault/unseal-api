@@ -5,8 +5,11 @@ import {
   AuthMessageResponse,
   AuthResponse,
   ChangePasswordInput,
+  ForgotPasswordInput,
+  GoogleLoginInput,
   LoginInput,
   ResendVerificationInput,
+  ResetPasswordInput,
   SignUpInput,
   VerifyEmailInput,
 } from "./dto/auth.dto"; 
@@ -64,6 +67,18 @@ export class AuthResolver {
     return result;
   }
 
+  // LOGIN WITH GOOGLE — Google-এর signed ID token নিজেই প্রমাণ, তাই captcha নয়; শুধু IP throttle
+  @Mutation(() => AuthResponse)
+  @Throttle(LIMITS.googleLogin)
+  async loginWithGoogle(
+    @Args("input") input: GoogleLoginInput,
+    @Context() context: any,
+  ): Promise<AuthResponse> {
+    const result = await this.authService.loginWithGoogle(input);
+    setAuthCookies(context?.res, result.accessToken, result.refreshToken);
+    return result;
+  }
+
   // REFRESH TOKEN — access token মেয়াদ শেষ হলে ফ্রন্টএন্ড এটা কল করে (guard নেই: access token তখন expired)
   @Mutation(() => AuthResponse)
   @Throttle(LIMITS.refreshToken)
@@ -93,15 +108,39 @@ export class AuthResolver {
     };
   }
 
+  // FORGOT PASSWORD (যেকোনো ঠিকানায় mail যায় বলে: IP throttle + captcha)
+  @Mutation(() => AuthMessageResponse)
+  @Throttle(LIMITS.forgotPassword)
+  @UseGuards(TurnstileGuard)
+  async requestPasswordReset(
+    @Args('input') input: ForgotPasswordInput,
+  ): Promise<AuthMessageResponse> {
+    return this.authService.requestPasswordReset(input);
+  }
+
+  // RESET PASSWORD (ইমেইলের লিংক থেকে) — captcha নয় (256-bit token-ই প্রমাণ), শুধু throttle
+  @Mutation(() => AuthMessageResponse)
+  @Throttle(LIMITS.resetPassword)
+  async resetPassword(
+    @Args('input') input: ResetPasswordInput,
+  ): Promise<AuthMessageResponse> {
+    return this.authService.resetPassword(input);
+  }
+
   // CHANGE PASSWORD (লগইন লাগবে; userId JWT থেকে)
+  // সব ডিভাইসের পুরনো session বাতিল হয়; এই ডিভাইসে নতুন cookie বসে, তাই এখানে logout হয় না।
   @Mutation(() => AuthMessageResponse)
   @Throttle(LIMITS.changePassword)
   @UseGuards(GqlAuthGuard)
   async changeMyPassword(
     @CurrentUser() user: User,
     @Args('input') input: ChangePasswordInput,
+    @Context() context: any,
   ): Promise<AuthMessageResponse> {
-    return this.authService.changePassword(user._id.toString(), input);
+    const { response, accessToken, refreshToken } =
+      await this.authService.changePassword(user._id.toString(), input);
+    setAuthCookies(context?.res, accessToken, refreshToken);
+    return response;
   }
 
   // ME QUERY

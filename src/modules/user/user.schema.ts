@@ -111,6 +111,33 @@ export class User extends Document {
   @Prop({ type: Date })
   emailVerificationSentAt?: Date;
 
+  // ---------- Google login ----------
+  // Google-এর `sub` (অপরিবর্তনীয় user id) — ইমেইল বদলালেও একই অ্যাকাউন্ট চেনা যায়। GraphQL-এ expose হয় না।
+  @Prop({ type: String, unique: true, sparse: true })
+  googleId?: string;
+
+  // ---------- Sessions ----------
+  // access/refresh token-এর `tv` claim-এর সাথে মিলতে হয়। পাসওয়ার্ড বদল/রিসেট ও অ্যাকাউন্ট মোছায়
+  // এটা +1 হয় — ফলে ওই ইউজারের সব পুরনো token সাথে সাথে অচল। GraphQL-এ expose হয় না।
+  @Prop({ type: Number, default: 0 })
+  tokenVersion!: number;
+
+  // ---------- Password reset ----------
+  // শুধু SHA-256 hash সেভ হয় (raw token শুধু ইমেইলে যায়)। GraphQL-এ expose হয় না।
+  @Prop({ type: String, select: false, index: true, sparse: true })
+  passwordResetTokenHash?: string;
+
+  @Prop({ type: Date })
+  passwordResetExpires?: Date;
+
+  // resend cooldown ঠিক রাখতে
+  @Prop({ type: Date })
+  passwordResetSentAt?: Date;
+
+  // অ্যাকাউন্ট মোছার সময় (isDeleted = true হলে সেট থাকে)
+  @Prop({ type: Date })
+  deletedAt?: Date;
+
   @Field(() => Date)
   createdAt!: Date;
 

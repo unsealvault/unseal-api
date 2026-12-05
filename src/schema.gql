@@ -100,6 +100,18 @@ A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date
 """
 scalar DateTime
 
+input DeleteAccountInput {
+  password: String!
+}
+
+input ForgotPasswordInput {
+  email: String!
+}
+
+input GoogleLoginInput {
+  idToken: String!
+}
+
 type Letter {
   _id: ID!
   audience: String!
@@ -156,13 +168,19 @@ input LoginInput {
 type Mutation {
   changeMyPassword(input: ChangePasswordInput!): AuthMessageResponse!
   createPaymentCheckout(input: CreatePaymentCheckoutInput!): CheckoutResponse!
+  deleteMyAccount(input: DeleteAccountInput!): AuthMessageResponse!
   login(loginInput: LoginInput!): AuthResponse!
+  loginWithGoogle(input: GoogleLoginInput!): AuthResponse!
   logout: AuthMessageResponse!
   refreshToken: AuthResponse!
+  requestPasswordReset(input: ForgotPasswordInput!): AuthMessageResponse!
   resendVerificationEmail(input: ResendVerificationInput!): AuthMessageResponse!
+  resetPassword(input: ResetPasswordInput!): AuthMessageResponse!
   sealLetter(input: CreateLetterInput!): Letter!
   sendContactMessage(input: SendContactInput!): ContactResponse!
   signUp(input: SignUpInput!): AuthMessageResponse!
+  suspendUser(userId: ID!): User!
+  unsuspendUser(userId: ID!): User!
   updateContactStatus(id: String!, status: ContactStatus!): Contact!
   updateMyPreferences(input: UpdatePreferencesInput!): User!
   updateMyProfile(input: UpdateProfileInput!): User!
@@ -211,6 +229,7 @@ type PaymentTransactionView {
 }
 
 type Query {
+  adminUsers(limit: Int, search: String): [User!]!
   contactMessages(input: ContactListInput): ContactListResponse!
   getMyLetterById(_id: String!): LetterType
   me: User!
@@ -224,6 +243,11 @@ type Query {
 
 input ResendVerificationInput {
   email: String!
+}
+
+input ResetPasswordInput {
+  newPassword: String!
+  token: String!
 }
 
 input SendContactInput {
